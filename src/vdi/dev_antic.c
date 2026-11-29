@@ -508,6 +508,56 @@ uint8_t far_put_edge(uint8_t n, uint32_t dst, const uint8_t *row,
                      uint16_t masks);                       /* far6502.s */
 #endif
 
+/* THE SAVE UNDER A MENU OR AN ALERT, and its restore (bb_save_restore,
+ * src/aes/graf.c): the screen to an_save and back at the same place.
+ * The save area is laid out like the screen, so a row is the same bytes
+ * at the same offset in both, with no shift: a save is each row's bytes
+ * put far as they are -- what lands outside the rectangle in the save
+ * area is never read, because the restore masks it off -- and a restore
+ * is each row taken back straight onto the screen, its two end bytes
+ * merged under the masks so that not a pixel outside the rectangle
+ * changes.  copy_rows did the same through a row on the stack, a shift
+ * and the edges merged both ways: 200 ms of a menu's drop on the 6502,
+ * where the drop is 1.4 s (docs/6502.md, "Speed 8"). */
+static WORD save_rows(const RFORM *src, const RFORM *dst,
+                      WORD x, WORD y, WORD w, WORD h)
+{
+    uint16_t xb, n, off;
+    uint32_t fa;
+    uint8_t *p, lm, rm, e0, e1;
+    WORD put, r;
+
+    if (!an_save || w <= 0 || h <= 0)
+        return 0;
+    if (src->screen && dst->base == an_save)
+        put = 1;
+    else if (dst->screen && src->base == an_save)
+        put = 0;
+    else
+        return 0;
+    xb = (uint16_t)((UWORD)x >> 3);
+    n = (uint16_t)((((UWORD)(x + w - 1)) >> 3) - xb + 1);
+    lm = (uint8_t)(0xFF >> (x & 7));
+    rm = (uint8_t)(0xFF << (7 - ((x + w - 1) & 7)));
+    if (n == 1)
+        lm = rm = (uint8_t)(lm & rm);
+    off = (uint16_t)((UWORD)y * AN_STRIDE + xb);
+    p = (uint8_t *)(uint16_t)(AN_SCREEN + off);
+    fa = an_save + off;
+    for (r = 0; r < h; r++, p += AN_STRIDE, fa += AN_STRIDE) {
+        if (put) {
+            far_put(fa, p, n);
+            continue;
+        }
+        e0 = p[0];
+        e1 = p[n - 1];
+        far_get(p, fa, n);
+        p[0] = (uint8_t)((e0 & (uint8_t)~lm) | (p[0] & lm));
+        p[n - 1] = (uint8_t)((e1 & (uint8_t)~rm) | (p[n - 1] & rm));
+    }
+    return 1;
+}
+
 static WORD copy_rows(const RFORM *src, WORD sx1, WORD sy1,
                       const RFORM *dst, WORD dx1, WORD dy1, WORD w, WORD h)
 {
@@ -599,6 +649,9 @@ void dev_copy_form(const RFORM *src, WORD sx1, WORD sy1,
                    (int16_t)w, (int16_t)h);
         return;
     }
+    if (m == ROP_S_ONLY && sx1 == dx1 && sy1 == dy1
+        && save_rows(src, dst, sx1, sy1, w, h))
+        return;
     if (m == ROP_S_ONLY && copy_rows(src, sx1, sy1, dst, dx1, dy1, w, h))
         return;
     back_y = (WORD)(dy1 > sy1);

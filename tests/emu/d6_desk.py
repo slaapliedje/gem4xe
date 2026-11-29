@@ -202,10 +202,30 @@ def main(argv):
         poke16(ptr, D1_ICON[0])
         poke16(ptr + 2, D1_ICON[1])
         b.frames(20)
-        for v in (1, 0, 1, 0):              # a double click
-            poke16(ptr + 4, v)
-            b.frames(4)
-        b.frames(5000)
+        # A DOUBLE-CLICK MAY BE TAKEN AS TWO CLICKS: the AES counts clicks
+        # only while the input owner waits for them, and a first press that
+        # lands while the desktop is between waits starts no count (the
+        # Control Panel's case, below, and docs/6502.md).  Where the press
+        # lands moves with the boot, which runs unwatched until the bridge
+        # takes it -- so in a busy suite a fixed double-click missed now and
+        # then.  Up to three, and how many it took is printed.
+        tries = []
+
+        def dclick_until(xy, done, wait):
+            for k in range(1, 4):
+                poke16(ptr, xy[0])
+                poke16(ptr + 2, xy[1])
+                b.frames(20)
+                for v in (1, 0, 1, 0):
+                    poke16(ptr + 4, v)
+                    b.frames(4)
+                b.frames(wait)          # the whole wait, then look: the
+                if done():              # same frames as a single try had
+                    tries.append(k)
+                    return
+            tries.append(0)
+
+        dclick_until(D1_ICON, lambda: b" D1:\\*.* " in shared(), 5000)
 
         ram = shared()
         check(b" D1:\\*.* " in ram, "a window titled \" D1:\\*.* \" in the desktop's memory")
@@ -226,13 +246,22 @@ def main(argv):
                 b.frames(4)
                 poke16(ptr + 4, 0)
                 b.frames(4)
-        click0(AUTORUN, 2)
-        b.frames(4000)
-        click0(SHOW)
-        for _ in range(100):
-            b.frames(100)
-            if dw16("cmd_id") and dw16("cmd_len") == VIEW_LEN:
+        def shown():
+            return dw16("cmd_id") and dw16("cmd_len") == VIEW_LEN
+
+        for k in range(1, 4):       # the double-click opens the document alert
+            click0(AUTORUN, 2)
+            b.frames(4000)
+            click0(SHOW)
+            for _ in range(100):
+                b.frames(100)
+                if shown():
+                    break
+            if shown():
+                tries.append(k)
                 break
+        else:
+            tries.append(0)
         vid, vlen, vlines = dw16("cmd_id"), dw16("cmd_len"), dw16("cmd_lines")
         check(vid > 0 and vlen == VIEW_LEN and vlines > 0,
               f"Show on AUTORUN.SYS: the viewer is window {vid} with {vlen} bytes of it in "
@@ -422,6 +451,7 @@ def main(argv):
               f"a program that is not there: the desktop instead ({got} starts after the "
               f"panel's, want 3: the panel, the missing one, the desktop; "
               f"'{chr(b.peek(STATUS + 12))}', CIO {b.peek(STATUS + 13)})")
+        print(f"  (double-clicks it took: D1:, AUTORUN.SYS: {tries})")
         bad, op = w16(sym("gem_bad")), w16(sym("gem_badop"))
         check(bad == 0, f"no call refused (gem_bad {bad}, last opcode {op:#x})")
         b.screenshot(SHOT)

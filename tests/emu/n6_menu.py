@@ -8,6 +8,9 @@ on the 65C816 always the program whose bar it is, on the 6502 A6, which
 runs the desktop as another process (src/aes/ctrl.c, hctl_rect).  The
 gate holds the desktop, loaded as test-d6 loads it, to:
 
+  - a drop-down's save and restore: File dropped, View in its place,
+    and a click on the empty desk closing it leave every pixel of the
+    screen as it was (src/vdi/dev_antic.c, save_rows);
   - Desk > About gem4xe...: the desktop's own message buffer (G.g_rmsg,
     in its RAM under the ROM) holds MN_SELECTED for DESKMENU/ABOUITEM;
     the About box is drawn over the desk, and says what the machine is:
@@ -52,12 +55,13 @@ OBJ_SIZE, OB_SPEC = 24, 12              # an OBJECT on the 6502
 # where the screen puts things (screen pixels; found from screenshots)
 AT = dict(W=320, H=192, DESK_T=(14, 3), ABOUT=(30, 13), VIEW_T=(100, 3),
           ICONS=(110, 11), TEXT=(110, 17), PARK=(200, 120),
-          TITLES=(0, 0, 180, 8), MIDDLE=(60, 60, 260, 140), OFF=(8, 24),
+          TITLES=(0, 0, 180, 8), MIDDLE=(60, 60, 260, 140), OFF=(8, 24), SCREEN=(0, 0, 320, 192),
           D1=(34, 26), D2=(114, 26), FILE_T=(52, 3), OPEN=(62, 13),
           T_BACK=(108, 38, 152, 43), T_FRONT=(108, 50, 152, 55), DIGIT=(6, 12))
 VBXE_AT = dict(W=640, H=240, DESK_T=(30, 4), ABOUT=(50, 15), VIEW_T=(135, 4),
                ICONS=(150, 15), TEXT=(150, 23), PARK=(400, 150),
-               TITLES=(0, 0, 360, 10), MIDDLE=(120, 70, 520, 170), OFF=(16, 0))
+               TITLES=(0, 0, 360, 10), MIDDLE=(120, 70, 520, 170), OFF=(16, 0),
+               SCREEN=(0, 0, 640, 240), FILE_T=(76, 4))
 
 
 def main(argv):
@@ -207,6 +211,24 @@ def main(argv):
         b.frames(200)
         titles0 = region("TITLES", "0-titles")
         middle0 = region("MIDDLE", "0-middle")
+
+        # WHAT A DROP-DOWN COVERS COMES BACK (src/vdi/dev_antic.c,
+        # save_rows): File dropped, then View in its place -- File's box
+        # put back -- then a click on the empty desk, which closes View
+        # and puts its box back.  Every pixel of the screen as it was.
+        screen0 = region("SCREEN", "0-screen")
+        move(at["FILE_T"])
+        b.frames(150)
+        dropped = differ(region("SCREEN", "0-file"), screen0)
+        move(at["VIEW_T"])
+        b.frames(150)
+        move(at["PARK"])
+        click()
+        b.frames(150)
+        d = differ(region("SCREEN", "0-closed"), screen0)
+        check(dropped > 1000 and d == 0,
+              f"a menu dropped ({dropped} pixels) and closed puts back what it covered: "
+              f"{d} pixels of the screen differ")
 
         # Desk > About gem4xe...
         def about_chosen():
