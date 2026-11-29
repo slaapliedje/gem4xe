@@ -288,7 +288,10 @@ uint32_t far_table;
 #define FBE_GET(i, e)    ((e) = FB(i))
 #define FBE_PUT(i, e)    (FB(i) = (e))
 #else
-static uint32_t fb_addr(uint16_t i) { return far_table + (uint32_t)i * sizeof(FBLK); }
+/* The table is 2 KB at the foot of its bank (far_heap_init), so an
+ * entry's offset is sixteen bits and needs no 32-bit multiply: that, and
+ * the C around each 4-byte read, cost ~400 cycles an entry (speed 9). */
+static uint32_t fb_addr(uint16_t i) { return far_table | (uint16_t)(i << 3); }
 static uint32_t fb_word(uint16_t i, uint16_t o)
 {
     uint32_t v;
@@ -322,9 +325,41 @@ static uint32_t fb_end(uint16_t i)
     return fb_start(i) + ((len + 3) & ~3UL);
 }
 
+/* Where a block ends: its start plus its length rounded up to 4. */
+#define FBLK_START(e)   ((e).at & FB_ADDR)
+#define FBLK_END(e)     (FBLK_START(e) + ((((e).len & FB_LEN) + 3) & ~3UL))
+
 /* The gap before entry i (i == far_blocks: the gap above the last). */
 static uint32_t gap_lo(uint16_t i) { return i ? fb_end((uint16_t)(i - 1)) : heap_lo(); }
 static uint32_t gap_hi(uint16_t i) { return i < far_blocks ? fb_start(i) : heap_hi(); }
+
+#ifdef __CALYPSI_TARGET_6502__
+/* Entries [from, to) one place up (`up`) or down, FB_CHUNK at a time
+ * through the C stack: a far_get and a far_put of 32 bytes cost little
+ * more than of 8. */
+#define FB_CHUNK 4
+static void fb_shift(uint16_t from, uint16_t to, uint16_t up)
+{
+    uint8_t buf[FB_CHUNK * sizeof(FBLK)];
+    uint16_t n;
+
+    while (from < to) {
+        n = (uint16_t)(to - from);
+        if (n > FB_CHUNK)
+            n = FB_CHUNK;
+        if (up) {                       /* from the top down */
+            uint16_t at = (uint16_t)(to - n);
+            far_get(buf, fb_addr(at), (uint16_t)(n << 3));
+            far_put(fb_addr((uint16_t)(at + 1)), buf, (uint16_t)(n << 3));
+            to = at;
+        } else {                        /* from the foot up */
+            far_get(buf, fb_addr(from), (uint16_t)(n << 3));
+            far_put(fb_addr((uint16_t)(from - 1)), buf, (uint16_t)(n << 3));
+            from = (uint16_t)(from + n);
+        }
+    }
+}
+#endif
 
 /* Entry i made the block at..at+len, owner far_owner, the rest moved up. */
 static uint32_t fb_insert(uint16_t i, uint32_t at, uint32_t len)
@@ -334,10 +369,15 @@ static uint32_t fb_insert(uint16_t i, uint32_t at, uint32_t len)
 
     if (far_blocks >= FB_MAX)
         return 0;
+#ifdef __CALYPSI_TARGET_6502__
+    fb_shift(i, far_blocks, 1);
+    (void)k;
+#else
     for (k = far_blocks; k > i; k--) {
         FBE_GET(k - 1, e);
         FBE_PUT(k, e);
     }
+#endif
     e.at = at | ((uint32_t)far_owner << 24);
     e.len = len | ((uint32_t)far_tag << 24);
     FBE_PUT(i, e);
@@ -350,10 +390,15 @@ static void fb_remove(uint16_t i)
     FBLK e;
 
     far_blocks--;
+#ifdef __CALYPSI_TARGET_6502__
+    fb_shift((uint16_t)(i + 1), (uint16_t)(far_blocks + 1), 0);
+    (void)e;
+#else
     for (; i < far_blocks; i++) {
         FBE_GET(i + 1, e);
         FBE_PUT(i, e);
     }
+#endif
 }
 
 /* No heap at all, until the probe has found one (src/sys/hiprobe.c). */
@@ -512,16 +557,28 @@ static uint32_t take1(uint32_t bytes, uint16_t how, uint32_t limit,
                       uint32_t run)
 {
     uint16_t i;
-    uint32_t a;
+    uint32_t a, lo, hi;
+    FBLK e;
 
     if (!far_table || bytes == 0)
         return 0;
     if (how == 0 && bytes > 0x10000UL)  /* no block can be indexed past */
         return 0;                       /* its own bank */
-    for (i = 0; i <= far_blocks; i++) {
-        a = fit(gap_lo(i), gap_hi(i), bytes, how, limit, run);
-        if (a)
-            return fb_insert(i, a, bytes);
+    lo = heap_lo();                     /* each entry read once, the */
+    for (i = 0; i <= far_blocks; i++) { /* end carried to the next gap */
+        if (i < far_blocks) {
+            FBE_GET(i, e);
+            hi = FBLK_START(e);
+        } else {
+            hi = heap_hi();
+        }
+        if (hi - lo >= bytes) {         /* what no kind could fit in */
+            a = fit(lo, hi, bytes, how, limit, run);
+            if (a)
+                return fb_insert(i, a, bytes);
+        }
+        if (i < far_blocks)
+            lo = FBLK_END(e);
     }
     return 0;
 }
@@ -734,19 +791,24 @@ uint16_t far_keep(uint32_t addr)
     return 1;
 }
 
+/* ONE PASS, each entry read once and the kept ones moved down over the
+ * gone: a remove at a time moved the rest of the table for each. */
 void far_free_owner(uint8_t owner)
 {
-    uint16_t i = 1;
+    uint16_t i, j = 1;
+    FBLK e;
 
     if (!owner)                         /* the system's are for ever */
         return;
-    while (i < far_blocks) {
-        uint32_t at = FBE_AT(i);
-        if ((uint8_t)(at >> 24) == owner)
-            fb_remove(i);
-        else
-            i++;
+    for (i = 1; i < far_blocks; i++) {
+        FBE_GET(i, e);
+        if ((uint8_t)(e.at >> 24) == owner)
+            continue;
+        if (j != i)
+            FBE_PUT(j, e);
+        j++;
     }
+    far_blocks = j;
 }
 
 /* One sub-pool of an owner: its blocks whose tag says `sub`.  Sub-pool 0
@@ -754,18 +816,21 @@ void far_free_owner(uint8_t owner)
  * how that goes. */
 void far_free_sub(uint8_t owner, uint8_t sub)
 {
-    uint16_t i = 1;
+    uint16_t i, j = 1;
+    FBLK e;
 
     if (!owner || !sub)
         return;
-    while (i < far_blocks) {
-        uint32_t at = FBE_AT(i), len = FBE_LEN(i);
-        if ((uint8_t)(at >> 24) == owner
-            && OWN_SUB((uint8_t)(len >> 24)) == sub)
-            fb_remove(i);
-        else
-            i++;
+    for (i = 1; i < far_blocks; i++) {
+        FBE_GET(i, e);
+        if ((uint8_t)(e.at >> 24) == owner
+            && OWN_SUB((uint8_t)(e.len >> 24)) == sub)
+            continue;
+        if (j != i)
+            FBE_PUT(j, e);
+        j++;
     }
+    far_blocks = j;
 }
 
 uint16_t far_shrink(uint32_t addr, uint32_t bytes)
