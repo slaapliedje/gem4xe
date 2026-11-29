@@ -978,6 +978,16 @@ static void vdi_v_opnwk(void)
         far_keep(vwk_far);              /* the system's, whoever opened it */
     }
     t2_take();                          /* twice the size's buffer, likewise */
+    {
+        /* ...and the device's save area, where a menu's save goes: the
+         * ANTIC device took its 7,680 far bytes at the first drop, and on
+         * the 6502 that far_alloc's walk of the heap was 160 ms of the
+         * first menu (docs/6502.md, speed 8).  A device without one, or
+         * a heap not up yet, answers as it would have then. */
+        MFDB m;
+
+        dev_save_form(&m);
+    }
     vwk_cur = 0;
     init_wk(VDI_PHYS_HANDLE);
     vwk_hdl[0] = VDI_PHYS_HANDLE;

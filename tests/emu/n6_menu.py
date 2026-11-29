@@ -244,7 +244,16 @@ def main(argv):
                 b.poke(fast, on)
                 b.poke(fast + 1, 0)
                 move(at[name])
-                b.frames(150)
+                # POLLED, not one look after a fixed wait: the drop is
+                # down once the screen has changed and two looks agree
+                # (the VBXE run once looked before the menu had come)
+                last = None
+                for _ in range(40):
+                    b.frames(25)
+                    now = region("SCREEN", f"0-{name}-poll")
+                    if last is not None and now == last and differ(now, screen0) > 300:
+                        break
+                    last = now
                 move(at["PARK"])        # off it: the menu stays down
                 b.frames(50)
                 shotz.append(region("SCREEN", f"0-{name}-{on}"))

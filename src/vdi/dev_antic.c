@@ -544,11 +544,19 @@ static WORD save_rows(const RFORM *src, const RFORM *dst,
     off = (uint16_t)((UWORD)y * AN_STRIDE + xb);
     p = (uint8_t *)(uint16_t)(AN_SCREEN + off);
     fa = an_save + off;
+    if (put) {
+        /* A SAVE IS ONE BLOCK: the rows from the box's first to its last,
+         * whole, are contiguous on both sides, and what lies either side
+         * of the box in the save area is never read -- so one far_put of
+         * them all (a page at a time, across pieces) for what was a
+         * far_put a row: ~2,000 cycles a row of mapping on the 6502 */
+        uint16_t row0 = (uint16_t)((UWORD)y * AN_STRIDE);
+
+        far_put(an_save + row0, (uint8_t *)(uint16_t)(AN_SCREEN + row0),
+                (uint16_t)((UWORD)h * AN_STRIDE));
+        return 1;
+    }
     for (r = 0; r < h; r++, p += AN_STRIDE, fa += AN_STRIDE) {
-        if (put) {
-            far_put(fa, p, n);
-            continue;
-        }
         e0 = p[0];
         e1 = p[n - 1];
         far_get(p, fa, n);
