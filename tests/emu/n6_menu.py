@@ -14,6 +14,10 @@ gate holds the desktop, loaded as test-d6 loads it, to:
   - every drop-down -- Desk, File, View, Options -- drawn by objc_draw
     and by the one ESC_MENU call (src/aes/objc.c, ob_items6) is the same
     screen, pixel for pixel;
+  - ...and kept, then put back from what was kept (src/aes/menu.c,
+    mk_keep/mk_show), the same again, with one more in mk_hits; on ANTIC
+    each picture put back over a desk of noise is what drawing it there
+    draws, so a picture carries nothing from under the menu;
   - Desk > About gem4xe...: the desktop's own message buffer (G.g_rmsg,
     in its RAM under the ROM) holds MN_SELECTED for DESKMENU/ABOUITEM;
     the About box is drawn over the desk, and says what the machine is:
@@ -237,12 +241,18 @@ def main(argv):
         # drop-down drawn by objc_draw (ob_fast6 0) and then by the one
         # ESC_MENU call, and the screens compared whole -- Desk's line,
         # File's disabled items, View's checked one.
+        # ...and KEPT (src/aes/menu.c, mk_keep/mk_show): ob_fast6 3 draws
+        # it and keeps the picture, and the next drop copies the picture
+        # back -- one more in mk_hits, and not one pixel different.
         fast = sym("ob_fast6")
+        hits = sym("mk_hits")
         for name in ("DESK_T", "FILE_T", "VIEW_T", "OPTS_T"):
             shotz = []
-            for on in (0, 1):
+            gained = []
+            for on in (0, 1, 3, 3):
                 b.poke(fast, on)
                 b.poke(fast + 1, 0)
+                h0 = w16(hits)
                 move(at[name])
                 # POLLED, not one look after a fixed wait: the drop is
                 # down once the screen has changed and two looks agree
@@ -256,7 +266,8 @@ def main(argv):
                     last = now
                 move(at["PARK"])        # off it: the menu stays down
                 b.frames(50)
-                shotz.append(region("SCREEN", f"0-{name}-{on}"))
+                shotz.append(region("SCREEN", f"0-{name}-{on}-{len(shotz)}"))
+                gained.append(w16(hits) - h0)
                 click()
                 b.frames(150)
             covered = differ(shotz[0], screen0)
@@ -264,7 +275,60 @@ def main(argv):
             check(covered > 300 and d == 0,
                   f"{name[:-2].title()}'s drop-down ({covered} pixels) drawn in one VDI call "
                   f"as objc_draw draws it: {d} pixels differ")
-        b.poke(fast, 1)
+            d2, d3 = differ(shotz[0], shotz[2]), differ(shotz[0], shotz[3])
+            # File and View were kept by the save check's drops above, so
+            # their first drop at 3 may be put back too
+            check(gained[:2] == [0, 0] and gained[3] == 1 and d2 == 0 and d3 == 0,
+                  f"...drawn and kept ({d2} differ), then put back from what was kept "
+                  f"({d3} differ; pictures put back each time: {gained}, "
+                  f"want [0, 0, 0 or 1, 1])")
+        b.poke(fast, 3)
+
+        # A PICTURE IS ONLY WHAT THE DROP PAINTS: what lay under the menu
+        # when it was kept must not come back with it.  ANTIC's desk (its
+        # framebuffer is bank $00's, AN_SCREEN) filled with noise below the
+        # bar; each menu drawn over it (ob_fast6 1) and put back over it
+        # (3) is the same screen; and the desk as it was after.
+        if not vbxe:
+            scr, stride = 0x8100, at["W"] // 8
+            before = b.memdump(scr, stride * at["H"])
+            top = scr + stride * (hbox + 1)
+            n = scr + stride * at["H"] - top
+            b.memload(top, bytes((k * 113 + (k >> 5) * 29 + 7) & 0xFF for k in range(n)))
+            # the pointer saved what was under it before the noise: off and
+            # back, so the desk it puts back is part of the noise looked at
+            move((at["PARK"][0] + 40, at["PARK"][1]))
+            move(at["PARK"])
+            b.frames(10)
+            noise0 = region("SCREEN", "0-noise")
+            for name in ("DESK_T", "FILE_T", "VIEW_T", "OPTS_T"):
+                shotz, gained = [], []
+                for on in (1, 3):
+                    b.poke(fast, on)
+                    h0 = w16(hits)
+                    move(at[name])
+                    last = None
+                    for _ in range(40):
+                        b.frames(25)
+                        now = region("SCREEN", f"0-{name}-npoll")
+                        if last is not None and now == last and differ(now, noise0) > 300:
+                            break
+                        last = now
+                    move(at["PARK"])
+                    b.frames(50)
+                    shotz.append(region("SCREEN", f"0-{name}-noise{on}"))
+                    gained.append(w16(hits) - h0)
+                    click()
+                    b.frames(150)
+                d = differ(shotz[0], shotz[1])
+                check(gained == [0, 1] and d == 0,
+                      f"{name[:-2].title()}'s picture over a desk of noise is what drawing "
+                      f"it there draws: {d} pixels differ (put back {gained}, want [0, 1])")
+            d = differ(region("SCREEN", "0-noise-end"), noise0)
+            check(d == 0, f"...and the noise is all back after: {d} pixels differ")
+            b.memload(scr, before)
+            b.poke(fast, 3)
+            b.frames(10)
 
         # Desk > About gem4xe...
         def about_chosen():

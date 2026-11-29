@@ -22,6 +22,8 @@
 #include "vdi/vdi.h"
 #include "vdi/pointer.h"
 
+/* IN BANK 7 ("objc"), with the data beside it: read once at boot, and
+ * the far allocator's bank had no room left (docs/6502.md, speed 10). */
 #define A6_LINE 72              /* config.c's CFG_LINE: a line means the same
                                  * to both CPUs, comment and all */
 
@@ -31,7 +33,7 @@ typedef struct {
 } A6_NAME;
 
 /* config.c's cfg_mouse, the same names for the same devices */
-BANK_DATA("far") static const A6_NAME a6_mice[] = {
+BANK_DATA("objc") static const A6_NAME a6_mice[] = {
     { "AUTO",     PTR_ST_MOUSE    },
     { "NONE",     PTR_NONE        },
     { "ST",       PTR_ST_MOUSE    },
@@ -50,9 +52,9 @@ BANK_DATA("far") static const A6_NAME a6_mice[] = {
 };
 #define A6_MICE (sizeof a6_mice / sizeof a6_mice[0])
 
-BANK_DATA("far") static const char a6_cfgfile[] = CFG_FILE;
-BANK_DATA("far") static const char a6_kmouse[] = "MOUSE";
-BANK_DATA("far") static const char a6_kport[] = "MOUSEPORT";
+BANK_DATA("objc") static const char a6_cfgfile[] = CFG_FILE;
+BANK_DATA("objc") static const char a6_kmouse[] = "MOUSE";
+BANK_DATA("objc") static const char a6_kport[] = "MOUSEPORT";
 
 static uint8_t a6_same(const char *a, const char *b)
 {
@@ -118,7 +120,14 @@ uint8_t a6_cfg_mouse(void)
     uint8_t buf[32];
     uint16_t got, i;
     uint8_t st, n = 0, over = 0, kind = PTR_ST_MOUSE;
-    int16_t fd = cio_open(a6_cfgfile, CIO_A_READ, 0);
+    char name[sizeof a6_cfgfile];
+    int16_t fd;
+
+    /* the name on the stack first: CIO is in bank 6, and would read the
+     * bank-7 address in its own bank */
+    for (i = 0; i < sizeof name; i++)
+        name[i] = a6_cfgfile[i];
+    fd = cio_open(name, CIO_A_READ, 0);
 
     if (fd < 0)
         return kind;

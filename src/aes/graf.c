@@ -967,6 +967,44 @@ static void bb_save_restore(const GRECT *pr, WORD saveit)
     gsx_sclip(&clip);
 }
 
+#ifdef __CALYPSI_TARGET_6502__
+/* A KEPT PICTURE (speed 10, src/aes/menu.c): the screen's rectangle *pr
+ * to the far form at `at`, or back -- a form of the rectangle's own size,
+ * the picture fx pixels in (the screen's x & 15), so that both ends of
+ * every row stand at the same bit, and the copy never shifts.  The clip
+ * is off for it, as bb_save_restore has it, and the pointer too. */
+void bb_form6(const GRECT *pr, uint32_t at, WORD fx, WORD tofrm)
+{
+    MFDB scr, frm;                      /* the stack is bank $00's too */
+    GRECT clip;
+    WORD *f = tofrm ? &ptsin[4] : &ptsin[0];
+    WORD *d = tofrm ? &ptsin[0] : &ptsin[4];
+
+    gsx_gclip(&clip);
+    gsx_sclip(&gl_rzero);
+    scr.fd_addr = 0;
+    frm.fd_addr = at;
+    frm.fd_w = (WORD)((fx + pr->g_w + 15) & ~15);
+    frm.fd_h = pr->g_h;
+    frm.fd_wdwidth = (WORD)((UWORD)frm.fd_w >> 4);
+    frm.fd_stand = 0;
+    frm.fd_nplanes = gl_nplanes;
+    gsx_moff();
+    d[0] = pr->g_x;  d[1] = pr->g_y;
+    d[2] = (WORD)(pr->g_x + pr->g_w - 1);  d[3] = (WORD)(pr->g_y + pr->g_h - 1);
+    f[0] = fx;  f[1] = 0;
+    f[2] = (WORD)(fx + pr->g_w - 1);  f[3] = (WORD)(pr->g_h - 1);
+    contrl[7] = (WORD)(uint16_t)(tofrm ? &scr : &frm);
+    contrl[8] = 0;
+    contrl[9] = (WORD)(uint16_t)(tofrm ? &frm : &scr);
+    contrl[10] = 0;
+    intin[0] = S_ONLY;
+    gsx_call(VRO_CPYFM, 4, 1);
+    gsx_mon();
+    gsx_sclip(&clip);
+}
+#endif
+
 void bb_save(const GRECT *pr)
 {
     bb_save_restore(pr, TRUE);

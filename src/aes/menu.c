@@ -195,6 +195,174 @@ static void menu_sr(WORD saveit, OBTREE tree, WORD imenu)
         bb_restore(&t);
 }
 
+#ifdef __CALYPSI_TARGET_6502__
+/* KEPT PICTURES OF THE DROP-DOWNS (speed 10, docs/6502.md).  Drawing one
+ * is a second on the 6502, and the same menu drops the same way nearly
+ * every time; so the first drop of each copies what it drew to far
+ * memory, and a later one with the same key (mk_key: a checksum of the
+ * box, its items and their strings) copies it back instead of drawing.
+ * A block a picture, the system's, at purge level 3: the first memory
+ * given up when a request does not fit, which far_purge_hook names here
+ * (mn_kept_purged) -- the hook is this file's on the 6502, whose kernel
+ * has no shell (src/aes/shel.c's sh_purged has it on the 65C816).  Each
+ * block begins with the key and the rectangle, the picture after; MK_MAX
+ * of them, the oldest replaced. */
+#define MK_MAX  6
+#define MK_HEAD 12                      /* the key and the rectangle */
+static uint32_t mk_at[MK_MAX];
+static uint8_t  mk_next;
+uint16_t mk_hits;                       /* pictures put back, for test-n6 */
+
+typedef struct {
+    uint32_t key;
+    GRECT    r;
+} MKHEAD;
+
+void mn_kept_purged(uint32_t addr)
+{
+    uint16_t i;
+
+    for (i = 0; i < MK_MAX; i++)
+        if (mk_at[i] == addr)
+            mk_at[i] = 0;
+}
+
+/* Object i of the tree, whole, in one far_get -- one mapping, where its
+ * fields one at a time (OB_GET) were one each -- with its spec through
+ * INDIRECT, as objc.c's ob_getspec has it. */
+static void mk_obj(OBTREE tree, WORD i, OBJECT *o)
+{
+    far_get((uint8_t *)o, OB_A_(tree) + (uint32_t)(UWORD)i * sizeof(OBJECT),
+            sizeof(OBJECT));
+    if (o->ob_flags & INDIRECT)
+        o->ob_spec = far_rd32(o->ob_spec);
+}
+
+/* THE KEY TO A DRAWN DROP-DOWN.  What ob_items6 draws depends on nothing
+ * but the box -- its type, spec, state, flags and place -- and each
+ * child's, with its string: a checksum of all of them names the picture,
+ * and *pr is the rectangle it covers, every pixel of it painted -- the
+ * box, filled, and its outward border.  Two sums of 16 bits, Fletcher's:
+ * a change to any one word changes the first, and order changes the
+ * second.  0 for what ob_items6 would not draw, and for a box whose
+ * picture is not all its own: one not filled (G_IBOX), one that draws
+ * past its border (OUTLINED, SHADOWED, 3D, a border wider than menu_sr's
+ * save), or a child that runs out of it -- its rectangle, or its string. */
+#define KEY_MAX 40                      /* a string's bytes looked at */
+
+static uint32_t mk_key(OBTREE tree, WORD obj, GRECT *pr)
+{
+    UWORD a = 1, b = 0, g;
+    WORD c, bx, by, ty, n;
+    OBJECT o, k;
+    char s[KEY_MAX + 1];
+#define KEY(e) (a = (UWORD)(a + (UWORD)(e)), b = (UWORD)(b + a))
+
+    if ((ob_fast6 & 3) != 3)            /* both: the picture is ob_items6's */
+        return 0;
+    mk_obj(tree, obj, &o);
+    ty = (WORD)(o.ob_type & 0xFF);
+    if ((ty != G_BOX && ty != G_BOXCHAR) || (o.ob_state & (OUTLINED | SHADOWED))
+        || (o.ob_flags & FL3DMASK) || o.ob_head == NIL)
+        return 0;
+    g = (UWORD)(o.ob_spec >> 16) & 0xFF;        /* the border: a signed byte */
+    g = (g >= 0x80) ? (UWORD)(0x100 - g) : 0;   /* ...its outward part */
+    if (g > 1)
+        return 0;
+    ob_offset(tree, obj, &bx, &by);
+    KEY(ty); KEY(o.ob_state); KEY(o.ob_flags); KEY(o.ob_spec); KEY(o.ob_spec >> 16);
+    KEY(bx); KEY(by); KEY(o.ob_width); KEY(o.ob_height);
+    for (c = o.ob_head; c != obj; c = k.ob_next) {
+        mk_obj(tree, c, &k);
+        KEY(c); KEY(k.ob_flags);
+        if (k.ob_flags & HIDETREE)
+            continue;
+        if ((k.ob_type & 0xFF) != G_STRING
+            || (k.ob_state & ~(SELECTED | CHECKED | DISABLED))
+            || (k.ob_flags & FL3DMASK) || k.ob_head != NIL)
+            return 0;
+        KEY(k.ob_state); KEY(k.ob_spec); KEY(k.ob_spec >> 16);
+        if (k.ob_spec == 0xFFFFFFFFUL)
+            continue;
+        KEY(k.ob_x); KEY(k.ob_y); KEY(k.ob_width); KEY(k.ob_height);
+        if (k.ob_x < 0 || k.ob_y < 0 || k.ob_x + k.ob_width > o.ob_width
+            || k.ob_y + k.ob_height > o.ob_height || k.ob_height < gl_hchar)
+            return 0;
+        far_strget(s, k.ob_spec, sizeof s);
+        for (n = 0; s[n]; n++)
+            KEY((uint8_t)s[n]);
+        if (n >= KEY_MAX || k.ob_x + n * gl_wchar > o.ob_width)
+            return 0;
+    }
+#undef KEY
+    pr->g_x = (WORD)(bx - (WORD)g);
+    pr->g_y = (WORD)(by - (WORD)g);
+    pr->g_w = (WORD)(o.ob_width + 2 * (WORD)g);
+    pr->g_h = (WORD)(o.ob_height + 2 * (WORD)g);
+    return (((uint32_t)b << 16) | a) | 1;   /* never 0 */
+}
+
+/* The picture with this key and place put on the screen: TRUE, or FALSE
+ * when there is none. */
+static WORD mk_show(uint32_t key, const GRECT *r)
+{
+    MKHEAD hd;
+    uint16_t i;
+
+    for (i = 0; i < MK_MAX; i++) {
+        if (!mk_at[i])
+            continue;
+        far_get((uint8_t *)&hd, mk_at[i], MK_HEAD);
+        if (hd.key == key && hd.r.g_x == r->g_x && hd.r.g_y == r->g_y
+            && hd.r.g_w == r->g_w && hd.r.g_h == r->g_h) {
+            bb_form6(r, mk_at[i] + MK_HEAD, (WORD)(r->g_x & 15), FALSE);
+            mk_hits++;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* What was just drawn in *r kept, under this key, if there is room. */
+static void mk_keep(uint32_t key, const GRECT *r)
+{
+    GRECT k;
+    MKHEAD hd;
+    uint32_t at, n;
+    uint16_t i;
+    WORD fx = (WORD)(r->g_x & 15);
+
+    n = (uint32_t)((UWORD)(fx + r->g_w + 15) >> 4) * 2u
+        * (uint32_t)(UWORD)r->g_h * (uint32_t)(UWORD)gl_nplanes;
+    for (i = 0; i < MK_MAX && mk_at[i]; i++)
+        ;
+    if (i == MK_MAX) {                  /* full: the oldest goes */
+        i = mk_next;
+        mk_next = (uint8_t)((mk_next + 1) % MK_MAX);
+        far_free(mk_at[i]);
+        mk_at[i] = 0;
+    }
+    at = far_alloc(MK_HEAD + n);
+    if (!at)
+        return;
+    far_keep(at);                       /* the system's, not the caller's */
+    far_purge_hook = mn_kept_purged;    /* the 6502's: it has no shell */
+    far_set_purge(at, 3);
+    hd.key = key;
+    hd.r = *r;
+    far_put(at, (const uint8_t *)&hd, MK_HEAD);
+    /* taken in whole bytes of the screen, which the form has room for --
+     * what lies either side of the picture in them is never put back --
+     * so that ANTIC copies each row straight (src/vdi/dev_antic.c) */
+    k.g_x = (WORD)(r->g_x & ~7);
+    k.g_y = r->g_y;
+    k.g_w = (WORD)(((r->g_x & 7) + r->g_w + 7) & ~7);
+    k.g_h = r->g_h;
+    bb_form6(&k, at + MK_HEAD, (WORD)(fx - (r->g_x & 7)), TRUE);
+    mk_at[i] = at;
+}
+#endif
+
 /* Pull a title's menu down: the title selected, the screen under the
  * drop-down saved, the drop-down drawn.  A disabled title gets none of
  * it.  Returns the drop-down's object -- in `it`, which is the bar's own
@@ -208,9 +376,21 @@ static WORD menu_down(OBTREE tree, OBTREE it, WORD ititle)
     if (do_chg(tree, ititle, SELECTED, TRUE, TRUE, TRUE)) {
         menu_sr(TRUE, it, imenu);
 #ifdef __CALYPSI_TARGET_6502__
-        if (!ob_items6(it, imenu))
-#endif
+        {
+            GRECT r;
+            uint32_t key = mk_key(it, imenu, &r);
+
+            if (key && mk_show(key, &r))
+                return imenu;
+            if (!ob_items6(it, imenu))
+                ob_draw(it, imenu, MAX_DEPTH);
+            else if (key)
+                mk_keep(key, &r);
+            return imenu;
+        }
+#else
         ob_draw(it, imenu, MAX_DEPTH);
+#endif
     }
     return imenu;
 }

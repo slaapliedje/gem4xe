@@ -601,6 +601,35 @@ static WORD copy_rows(const RFORM *src, WORD sx1, WORD sy1,
     }
     sa = src->base + (uint32_t)(UWORD)sy1 * src->stride + (UWORD)sb;
     da = dst->base + (uint32_t)(UWORD)dy1 * dst->stride + ((UWORD)dx1 >> 3);
+#ifdef __CALYPSI_TARGET_6502__
+    /* A FAR FORM ONTO THE SCREEN AT THE SAME BIT OFFSET -- a drop-down's
+     * kept picture (src/aes/menu.c, speed 10) -- is save_rows' restore:
+     * each row got straight onto the screen, and its two end bytes put
+     * back under the masks.  The way below took each row through `row`
+     * and far_put_edge: 3,100 cycles a row on the 6502. */
+    if (!off && !lead && dst->screen && sa >= 0x10000UL) {
+        uint8_t *p = (uint8_t *)(uint16_t)da;
+
+        for (y = 0; y < h; y++, p += AN_STRIDE, sa += src->stride) {
+            e0 = p[0];
+            e1 = p[n - 1];
+            far_get(p, sa, n);
+            p[0] = (uint8_t)((e0 & (uint8_t)~lm) | (p[0] & lm));
+            p[n - 1] = (uint8_t)((e1 & (uint8_t)~rm) | (p[n - 1] & rm));
+        }
+        return 1;
+    }
+    /* ...and the screen into one in whole bytes, which is how the picture
+     * is kept: each row put straight from the screen, no edge to merge */
+    if (!off && !lead && lm == 0xFF && rm == 0xFF && src->screen
+        && da >= 0x10000UL) {
+        const uint8_t *p = (const uint8_t *)(uint16_t)sa;
+
+        for (y = 0; y < h; y++, p += AN_STRIDE, da += dst->stride)
+            far_put(da, p, n);
+        return 1;
+    }
+#endif
     for (y = 0; y < h; y++) {
         /* n + 1 source bytes feed n shifted ones; the last may lie past
          * the row, and is read only for bits the mask throws away --

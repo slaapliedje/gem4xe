@@ -824,9 +824,11 @@ WORD ob_delete(OBTREE tree, WORD obj);
 WORD ob_order(OBTREE tree, WORD mov_obj, WORD new_pos);
 void ob_offset(OBTREE tree, WORD obj, WORD *px, WORD *py);
 #ifdef __CALYPSI_TARGET_6502__
-extern WORD ob_fast6;                   /* 0: ob_items6 declines (test-n6) */
+extern WORD ob_fast6;                   /* bits: 1 ob_items6, 2 kept pictures */
 WORD ob_items6(OBTREE tree, WORD obj);  /* a drop-down in one VDI call */
 void gsx_menu6(WORD n);
+void bb_form6(const GRECT *pr, uint32_t at, WORD fx, WORD tofrm);
+void mn_kept_purged(uint32_t addr);
 #endif
 void ob_actxywh(OBTREE tree, WORD obj, GRECT *pt);
 void ob_relxywh(OBTREE tree, WORD obj, GRECT *pt);

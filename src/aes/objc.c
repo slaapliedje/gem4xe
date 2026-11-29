@@ -1057,16 +1057,17 @@ BANK_TEXT("objc_c")
  * DISABLED) -- handed to the VDI as one list (ESC_MENU, src/vdi/vdi.h),
  * which draws each as just_draw would.  A hidden child, or one whose spec
  * is -1, is not drawn there either.  FALSE, having drawn nothing, for
- * anything else: the caller's ob_draw does it all.  ob_fast6 0 declines
- * always, so that test-n6 can draw each menu both ways. */
-WORD ob_fast6 = 1;
+ * anything else: the caller's ob_draw does it all.  ob_fast6's bit 0 clear
+ * declines always, so that test-n6 can draw each menu both ways; bit 1
+ * clear keeps no picture of it (mk_key, src/aes/menu.c). */
+WORD ob_fast6 = 3;
 
 WORD ob_items6(OBTREE tree, WORD obj)
 {
     WORD c, n, bx, by, st, fl;
     uint32_t spec;
 
-    if (!ob_fast6)
+    if (!(ob_fast6 & 1))
         return FALSE;
     c = OB_GET(tree, obj, ob_head);
     if (c == NIL)
@@ -1117,6 +1118,7 @@ WORD ob_items6(OBTREE tree, WORD obj)
     gsx_mon();
     return TRUE;
 }
+
 #endif
 
 void ob_draw(OBTREE tree, WORD obj, WORD depth)
