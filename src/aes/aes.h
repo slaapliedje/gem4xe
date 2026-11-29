@@ -823,6 +823,11 @@ void ob_add(OBTREE tree, WORD parent, WORD child);
 WORD ob_delete(OBTREE tree, WORD obj);
 WORD ob_order(OBTREE tree, WORD mov_obj, WORD new_pos);
 void ob_offset(OBTREE tree, WORD obj, WORD *px, WORD *py);
+#ifdef __CALYPSI_TARGET_6502__
+extern WORD ob_fast6;                   /* 0: ob_items6 declines (test-n6) */
+WORD ob_items6(OBTREE tree, WORD obj);  /* a drop-down in one VDI call */
+void gsx_menu6(WORD n);
+#endif
 void ob_actxywh(OBTREE tree, WORD obj, GRECT *pt);
 void ob_relxywh(OBTREE tree, WORD obj, GRECT *pt);
 WORD ob_get_par(OBTREE tree, WORD obj);

@@ -207,6 +207,9 @@ static WORD menu_down(OBTREE tree, OBTREE it, WORD ititle)
         imenu = menu_sub(tree, ititle);
     if (do_chg(tree, ititle, SELECTED, TRUE, TRUE, TRUE)) {
         menu_sr(TRUE, it, imenu);
+#ifdef __CALYPSI_TARGET_6502__
+        if (!ob_items6(it, imenu))
+#endif
         ob_draw(it, imenu, MAX_DEPTH);
     }
     return imenu;

@@ -1050,6 +1050,75 @@ static void just_draw(OBTREE tree, WORD obj, WORD sx, WORD sy)
 
 BANK_TEXT("objc_c")
 
+#ifdef __CALYPSI_TARGET_6502__
+/* A DROP-DOWN IN ONE VDI CALL (speed 8): the box drawn as ob_draw draws
+ * it, and its children -- when every one is a plain G_STRING (no 3D, no
+ * MagiC type, no children of its own, nothing but SELECTED, CHECKED and
+ * DISABLED) -- handed to the VDI as one list (ESC_MENU, src/vdi/vdi.h),
+ * which draws each as just_draw would.  A hidden child, or one whose spec
+ * is -1, is not drawn there either.  FALSE, having drawn nothing, for
+ * anything else: the caller's ob_draw does it all.  ob_fast6 0 declines
+ * always, so that test-n6 can draw each menu both ways. */
+WORD ob_fast6 = 1;
+
+WORD ob_items6(OBTREE tree, WORD obj)
+{
+    WORD c, n, bx, by, st, fl;
+    uint32_t spec;
+
+    if (!ob_fast6)
+        return FALSE;
+    c = OB_GET(tree, obj, ob_head);
+    if (c == NIL)
+        return FALSE;
+    for (; c != obj; c = OB_GET(tree, c, ob_next)) {
+        fl = OB_GET(tree, c, ob_flags);
+        if (fl & HIDETREE)
+            continue;
+        st = OB_GET(tree, c, ob_state);
+        if ((OB_GET(tree, c, ob_type) & 0xFF) != G_STRING
+            || (st & ~(SELECTED | CHECKED | DISABLED))
+            || (fl & FL3DMASK) || OB_GET(tree, c, ob_head) != NIL)
+            return FALSE;
+    }
+    /* the pointer off for the whole of it, as ob_draw has it for its own:
+     * text drawn under a pointer that is showing is lost when the
+     * pointer moves and puts back what it saved (test-n6 saw the hole) */
+    gsx_moff();
+    ob_draw(tree, obj, 0);                      /* the box */
+    ob_offset(tree, obj, &bx, &by);
+    n = 0;
+    for (c = OB_GET(tree, obj, ob_head); c != obj; c = OB_GET(tree, c, ob_next)) {
+        WORD *m, y, h;
+
+        if (OB_GET(tree, c, ob_flags) & HIDETREE)
+            continue;
+        spec = ob_getspec(tree, c);
+        if (spec == 0xFFFFFFFFUL)
+            continue;
+        m = &ptsin[MI_AT + n * MI_WORDS];
+        y = (WORD)(by + OB_GET(tree, c, ob_y));
+        h = OB_GET(tree, c, ob_height);
+        m[0] = (WORD)(bx + OB_GET(tree, c, ob_x));
+        m[1] = y;
+        m[2] = OB_GET(tree, c, ob_width);
+        m[3] = h;
+        m[4] = OB_GET(tree, c, ob_state);
+        m[5] = (WORD)(y + (h - gl_hchar) / 2);  /* just_draw's tmpy */
+        m[6] = (WORD)spec;
+        m[7] = (WORD)(spec >> 16);
+        if (++n == MI_MAX) {
+            gsx_menu6(n);
+            n = 0;
+        }
+    }
+    if (n)
+        gsx_menu6(n);
+    gsx_mon();
+    return TRUE;
+}
+#endif
+
 void ob_draw(OBTREE tree, WORD obj, WORD depth)
 {
     WORD last, pobj, sx, sy;

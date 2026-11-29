@@ -269,6 +269,15 @@ UWORD style_anchor(UWORD mask, WORD from, WORD dir);
  * gsx_xline), in ONE call instead of two a segment and a third after --
  * the 6502's zoom box was most of a window's opening in VDI calls. */
 #define ESC_XLINE      0x4758
+/* ...and a drop-down's strings (src/aes/objc.c, ob_items6), as just_draw
+ * draws each G_STRING, in ONE call -- the 6502 only (docs/6502.md, speed
+ * 8).  contrl[3] strings in ptsin from MI_AT, MI_WORDS each: x, y, w, h,
+ * the state, the text's top, and the text's far address, low word then
+ * high. */
+#define ESC_MENU       0x474D
+#define MI_AT          2
+#define MI_WORDS       8
+#define MI_MAX         ((PTSIN_SIZE - MI_AT) / MI_WORDS)
 #define V_CHOICE      30
 #define V_STRING      31
 #define VSIN_MODE     33

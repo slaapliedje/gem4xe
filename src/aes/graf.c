@@ -741,6 +741,15 @@ WORD expand_string(WORD *dst, far_str s)
 
 /* Draw nc characters already staged in intin[] with the cell's top-left at
  * (x,y).  Only the system font exists on this device. */
+#ifdef __CALYPSI_TARGET_6502__
+/* ESC_MENU: the n strings ob_items6 put in ptsin (src/vdi/vdi.h). */
+void gsx_menu6(WORD n)
+{
+    contrl[5] = ESC_MENU;
+    gsx_call(V_ESCAPE, 0, n);
+}
+#endif
+
 void gsx_tblt(WORD font, WORD x, WORD y, WORD nc)
 {
     (void)font;

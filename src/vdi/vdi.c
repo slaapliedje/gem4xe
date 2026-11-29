@@ -3188,6 +3188,85 @@ static void vdi_vsl_udsty(void)
  * them, a VSL_UDSTY and a V_PLINE a segment and the style left solid --
  * the same writes to the workstation, in the same order, from one call. */
 #ifdef __CALYPSI_TARGET_6502__
+/* In vdi_b, which has the room: vdi_c is full (bankasm aliases the
+ * statics they call across). */
+BANK_TEXT("vdi_b")
+/* One rectangle as vr_recfl fills it, in the attributes now set. */
+static void menu_rect(WORD x, WORD y, WORD w, WORD h)
+{
+    WORD x1 = x, y1 = y, x2 = (WORD)(x + w - 1), y2 = (WORD)(y + h - 1);
+
+    order(&x1, &x2);
+    order(&y1, &y2);
+    if (clip_rect(&x1, &y1, &x2, &y2))
+        fill_rect(x1, y1, x2, y2, vwk.fill_color);
+}
+
+/* gem4xe's own, ESC_MENU (speed 8): a drop-down's strings, each as
+ * just_draw draws a G_STRING with no 3D look -- its text transparent in
+ * black; CHECKED's mark at (x + 2, y); DISABLED's grey, pattern 4 in white
+ * transparent over it; SELECTED inverted -- through the same v_gtext and
+ * fill_rect, with the attributes those calls would have set, and the
+ * workstation's own put back after.  The AES walked the objects and made
+ * a VDI call for every attribute and every string, each ~1,300 cycles
+ * before a pixel: 800 ms of a 1.2 s drop (docs/6502.md). */
+static void esc_menu(void)
+{
+    WORD n = contrl[3], i, k;
+    WORD mode = vwk.wrt_mode, tc = vwk.text_color;
+    WORD fs = vwk.fill_style, fx = vwk.fill_index, fc = vwk.fill_color;
+
+    for (i = 0; i < n; i++) {
+        const WORD *m = &ptsin[MI_AT + i * MI_WORDS];
+        WORD x = m[0], y = m[1], w = m[2], h = m[3], st = m[4], top = m[5];
+        uint32_t s = (uint32_t)(UWORD)m[6] | ((uint32_t)(UWORD)m[7] << 16);
+
+        for (k = 0; k < INTIN_SIZE - 1; k++, s++) {
+            WORD c = (WORD)FAR_RD8(s);
+
+            if (!c)
+                break;
+            intin[k] = c;
+        }
+        vwk.wrt_mode = MD_TRANS - 1;
+        vwk.text_color = 1;                         /* BLACK */
+        if (k) {
+            ptsin[0] = x;
+            ptsin[1] = (WORD)(top + TS(FONT_TOP));  /* gsx_tblt's baseline */
+            contrl[3] = k;
+            vdi_v_gtext();
+        }
+        if (st & 0x0004) {                          /* CHECKED */
+            intin[0] = 0x08;
+            ptsin[0] = (WORD)(x + 2);
+            ptsin[1] = (WORD)(y + TS(FONT_TOP));
+            contrl[3] = 1;
+            vdi_v_gtext();
+        }
+        if (st & 0x0008) {                          /* DISABLED */
+            vwk.fill_style = FIS_PATTERN;
+            vwk.fill_index = 4 - 1;                 /* IP_4PATT */
+            st_fl_ptr();
+            vwk.fill_color = 0;                     /* WHITE */
+            menu_rect(x, y, w, h);
+        }
+        if (st & 0x0001) {                          /* SELECTED */
+            vwk.fill_style = FIS_SOLID;
+            st_fl_ptr();
+            vwk.wrt_mode = MD_XOR - 1;
+            menu_rect(x, y, w, h);
+        }
+    }
+    vwk.wrt_mode = mode;
+    vwk.text_color = tc;
+    vwk.fill_style = fs;
+    vwk.fill_index = fx;
+    vwk.fill_color = fc;
+    st_fl_ptr();
+    contrl[3] = n;
+}
+
+BANK_TEXT("vdi_c")
 static void vdi_v_escape(void)
 {
     static const UWORD hz[2] = { 0x5555, 0xAAAA };
@@ -3195,6 +3274,10 @@ static void vdi_v_escape(void)
     WORD i, n = contrl[1], x1, y1, x2, y2;
     const WORD *p = ptsin;
 
+    if (contrl[5] == ESC_MENU) {
+        esc_menu();
+        return;
+    }
     if (contrl[5] != ESC_XLINE)
         return;
     for (i = 1; i < n; i++, p += 2) {
