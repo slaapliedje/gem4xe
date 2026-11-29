@@ -344,8 +344,10 @@ an_vl6_rows:  ldy     #0              ; (an_vl6 enters here, state set)
 ;;;            word's HIGH byte is the even screen bytes', the low the odd
 ;;;   +10 mode (1 replace, 2 transparent, 3 XOR, 4 erase)  +12 pen
 ;;; Answers 0 if it is done (drawn, or nothing to draw), and 1 for what it
-;;; leaves to an_fill_c: a pattern in transparent or erase, and any other
-;;; mode.  The value a byte takes is (s ^ inv), s the source -- the
+;;; leaves to an_fill_c: any other mode.  A PATTERN IN TRANSPARENT OR ERASE
+;;; (speed 8) is the source's bits ORed in for pen 1 and cleared for pen 0
+;;; -- erase's source inverted first -- an edge's source masked before:
+;;; a disabled menu item's grey, 47 ms in an_fill_c, the C's every pixel.  The value a byte takes is (s ^ inv), s the source -- the
 ;;; pattern's half or $FF -- and inv $FF for replace in pen 0; XOR flips
 ;;; s's bits instead.  An edge byte is (d & k) ^ (v & m), k ~m for a
 ;;; constant and $FF for XOR; the middle is v, or d ^ v.  In C this setup
@@ -355,7 +357,8 @@ an_vl6_rows:  ldy     #0              ; (an_vl6 enters here, state set)
 ;;;   0 v at an even offset from the first byte, 1 at an odd one
 ;;;   2 the pattern index (y & 15, counting up)  3 patterned?
 ;;;   4 scratch  5 the first byte is odd  6 scratch
-;;;   8-9 rows  10 bit 7: XOR  11 inv  13 b1  14 last (offset of the
+;;;   8-9 rows  10 bit 7: XOR, bit 6: a pattern ORed or cleared (pen 12)
+;;;   11 inv  13 b1  14 last (offset of the
 ;;;   last byte)  15 lm  16 rm  17 rows left  20-21 the row's first byte
 ;;;   22 k left  23 k right
 an_frect6:    ldx     #12
@@ -376,11 +379,18 @@ an_frect6:    ldx     #12
               bne     90$
               lda     zp:_Zp+8        ; erase: a solid source erases nothing
               ora     zp:_Zp+9
-              bne     90$
+              bne     7$
               rts                     ; (A is 0)
-2$:           lda     zp:_Zp+8        ; transparent: solid only
+7$:           lda     #0xff           ; erase's pattern: its clear bits
+              bne     8$
+2$:           lda     zp:_Zp+8        ; transparent: solid as replace
               ora     zp:_Zp+9
-              bne     90$
+              beq     3$
+              lda     #0              ; ...a pattern: its set bits
+8$:           sta     zp:_Zp+11
+              lda     #0x40
+              sta     zp:_Zp+10
+              bne     10$
 3$:           ldx     #0              ; replace (and solid transparent):
               lda     zp:_Zp+12       ; inv $FF in pen 0
               bne     4$
@@ -587,7 +597,10 @@ an_frect6:    ldx     #12
 31$:          sta     zp:_Zp+1        ; b1 odd: swapped
               lda     zp:_Zp+4
               sta     zp:_Zp+0
-40$:          ldy     #0              ; the left edge
+40$:          bit     zp:_Zp+10       ; a pattern ORed or cleared
+              bvc     44$
+              jmp     70$
+44$:          ldy     #0              ; the left edge
               lda     (_Zp+20),y
               and     zp:_Zp+22
               sta     zp:_Zp+6
@@ -637,6 +650,30 @@ an_frect6:    ldx     #12
               sta     (_Zp+20),y
               dey
               bne     52$
+70$:          ldy     #0              ; ORED (pen 1) OR CLEARED (pen 0):
+              lda     zp:_Zp+0        ; the left edge's source, masked
+              and     zp:_Zp+15
+              jsr     fr_orclr
+              ldy     zp:_Zp+14       ; last
+              beq     60$
+              tya                     ; the right edge's, by its parity
+              lsr     a
+              lda     zp:_Zp+0
+              bcc     71$
+              lda     zp:_Zp+1
+71$:          and     zp:_Zp+16
+              jsr     fr_orclr
+              dey                     ; the middle, last - 1 down to 1
+              beq     60$
+72$:          tya
+              lsr     a
+              lda     zp:_Zp+0
+              bcc     73$
+              lda     zp:_Zp+1
+73$:          jsr     fr_orclr
+              dey
+              bne     72$
+
 60$:          clc                     ; the next row
               lda     zp:_Zp+20
               adc     #40
@@ -648,6 +685,18 @@ an_frect6:    ldx     #12
               beq     62$
               jmp     30$
 62$:          lda     #0
+              rts
+
+;;; fr_orclr -- A, a byte's source, into the screen byte at (_Zp20),Y:
+;;; ORed for pen 1 (_Zp12), its bits cleared for pen 0.  Y kept.
+fr_orclr:     ldx     zp:_Zp+12
+              beq     1$
+              ora     (_Zp+20),y
+              sta     (_Zp+20),y
+              rts
+1$:           eor     #0xff
+              and     (_Zp+20),y
+              sta     (_Zp+20),y
               rts
 
 ;;; antic.c's an_left and an_right: bit 7 is the leftmost pixel

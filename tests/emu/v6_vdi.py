@@ -16,6 +16,8 @@ memory, BASIC off.  The gate checks:
   - the loader's probe found the banks: at least the six it needs, and
     the far heap made at least one far bank of those after them;
   - vqt_name names the ANTIC face's cell, "gem4xe system 6x6";
+  - patterns in transparent and erase, in both pens -- pen 0
+    transparent is how a disabled item is greyed;
   - every one of the 61,440 pixels is what tools/vdiref.py draws for the
     same calls on tools/devref.py's ANTIC device -- the model test-m25
     holds the 65C816 to, with nothing changed but the program's calls.
@@ -82,6 +84,13 @@ SCRIPT = [
     (VR_RECFL, (250, 156, 280, 170), ()),
     (VSWR_MODE, (), (MD_ERASE,)),
     (VR_RECFL, (255, 160, 275, 175), ()),
+    (VSF_COLOR, (), (0,)),              # ...and in pen 0, a disabled item's
+    (VSWR_MODE, (), (MD_TRANS,)),       # grey (an_frect6, speed 8)
+    (VR_RECFL, (150, 150, 201, 158), ()),
+    (VR_RECFL, (205, 152, 207, 170), ()),   # inside one byte
+    (VSWR_MODE, (), (MD_ERASE,)),
+    (VR_RECFL, (253, 150, 291, 166), ()),
+    (VSF_COLOR, (), (1,)),
     (VSWR_MODE, (), (MD_REPLACE,)),
     (VSF_COLOR, (), (0,)),
     (VR_RECFL, (284, 156, 300, 175), ()),

@@ -165,13 +165,22 @@ int main(void)
         rect(VR_RECFL, 212, 156, 219, 165);
         /* ...and the pattern in the other modes and pens (an_frect6,
          * speed 6): XOR over what is there, from an odd byte; transparent
-         * and erase, which go to the C; replace in pen 0 */
+         * and erase in both pens (an_frect6 since speed 8 -- pen 0
+         * transparent is a disabled item's grey), one of them inside a
+         * byte; replace in pen 0 */
         set1(VSWR_MODE, MD_XOR);
         rect(VR_RECFL, 149, 160, 230, 170);
         set1(VSWR_MODE, MD_TRANS);
         rect(VR_RECFL, 250, 156, 280, 170);
         set1(VSWR_MODE, MD_ERASE);
         rect(VR_RECFL, 255, 160, 275, 175);
+        set1(VSF_COLOR, 0);
+        set1(VSWR_MODE, MD_TRANS);
+        rect(VR_RECFL, 150, 150, 201, 158);
+        rect(VR_RECFL, 205, 152, 207, 170);
+        set1(VSWR_MODE, MD_ERASE);
+        rect(VR_RECFL, 253, 150, 291, 166);
+        set1(VSF_COLOR, 1);
         set1(VSWR_MODE, MD_REPLACE);
         set1(VSF_COLOR, 0);
         rect(VR_RECFL, 284, 156, 300, 175);
