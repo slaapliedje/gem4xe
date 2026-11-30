@@ -120,7 +120,7 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
    - A host test checks the argument checks and the bounce copy.
    - A gate on each CPU sends a frame and gets the answer from step 1.
    - Break-run: send to device $31 and see `EINVFN`.
-   - **Built 2026-11-27**, uncommitted.
+   - **Built 2026-11-27**, committed in b177175.
      - The call is `Dsio(dev, cmd, aux, dir, len, buf)`: `dir` is
        DS_NONE, DS_READ or DS_WRITE, and `buf` comes last, as in
        Drwsec.  It answers 0, EDRVNR, EUNCMD or ERROR; the kit gains
@@ -142,10 +142,17 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
      - So the browser must ask the FujiNet again (Read host slots)
        before it says there is none.
 3. **The protocol in C**, `src/apps/fujicmd.c`: one function per
-   command in the table, with the frame layouts as structs.  Each
-   layout is checked against the sizes above at compile time, under
-   both compilers, because of B7: never measure a struct with an array
-   bound.
+   command in the table.
+   - **No structs.**  Every layout is a byte buffer and offsets in
+     `fujicmd.h`, because a struct's size is two numbers under cc65816
+     (B7) and cc6502 pads differently again.
+   - Each call that takes a buffer is a macro through `FAR_ARG`, as the
+     kit's calls are, so a program passes a near or a far buffer on
+     both CPUs.
+   - **Built 2026-11-28**: compiles clean under cc65816
+     and cc6502, and qscan, farscan and b6scan find nothing.  It is not
+     linked into anything yet; the browser in step 4 is its first user
+     and its gate.
 4. **The browser.**
    - One window lists the eight host slots.  Opening a host lists its
      root, and opening a folder goes down a level.  A Close box at a
