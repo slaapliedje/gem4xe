@@ -24,7 +24,9 @@
 #define FN_HOSTS_LEN    (FN_HOSTS * FN_HOST_LEN)            /* 256 */
 
 /* Read/Write device slots: FN_DRIVES of FN_DEV_LEN bytes -- the host slot
- * it is on (FN_NO_HOST for none), the mode, the image's name. */
+ * it is on (FN_NO_HOST for none), the mode, the image's name.  Read
+ * answers the name WITHOUT its folder, and FN_MODE_MOUNTED in the mode
+ * when the image is in (fujiDevice.cpp, fujicmd_read_device_slots). */
 #define FN_DEV_LEN      38
 #define FN_DEV_HOST     0
 #define FN_DEV_MODE     1
@@ -34,6 +36,7 @@
 #define FN_NO_HOST      0xFF
 #define FN_MODE_READ    1           /* a mount's modes */
 #define FN_MODE_WRITE   2
+#define FN_MODE_MOUNTED 0x40        /* Read device slots: it is in */
 
 /* A path, for Open directory and Set device full path: FN_PATH_LEN bytes,
  * NUL-terminated.  Open directory's may carry a filter after its NUL. */

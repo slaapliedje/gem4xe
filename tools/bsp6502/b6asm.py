@@ -176,7 +176,7 @@ def main(argv):
     if "--self-test" in argv:
         return self_test()
     # the system's banked units, and a program of several banks' (step 5c-1)
-    files = argv[1:] or sorted(f for d in (("asm",), ("p6m", "asm"))
+    files = argv[1:] or sorted(f for d in (("asm",), ("p6m", "asm"), ("fj6", "asm"))
                                for f in glob.glob(os.path.join(ROOT, "build", "b6502", *d, "*.s"))
                                if not f.endswith(".b.s"))
     if not files:

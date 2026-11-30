@@ -163,6 +163,36 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
      and writes the device slots back so the FujiNet keeps the slot
      after a reboot.
    - A Drives window lists the eight device slots, with Eject.
+   - **Built 2026-11-29**: `src/apps/fujinet.c`, `tools/fujirsc.py`;
+     FUJINET.G4A and FUJINET.G6A from the one source.
+     - The drives are a **view of the one window** (View > Drives), not a
+       second window: half the code, and the same list drawing.
+     - **Nothing is written back.**  The firmware's Set device full path
+       and Unmount image both save its config themselves
+       (`fujiDevice.cpp`), so Write device slots is not needed.  Read
+       device slots names the image without its folder, and sets bit 6
+       of the mode when it is in (`FN_MODE_MOUNTED`).
+     - **Which drives the dialog offers:** never D1:, the system's (the
+       Atari boots from it, and it is every DOS's default drive), and
+       no drive in the system's drive map (Dsetdrv's answer) that the
+       FujiNet does not hold, since two devices answering as one drive
+       collide.  The map is the system's guess, D1: and D2:, until the
+       desktop's Install devices asks every drive.  Asking here with
+       Dprobe would cost about a second for each absent drive.
+     - A name the FujiNet cut short (its truncated flag) is not
+       offered for mounting.
+     - Gates: `make test-fuji` (65C816, G4DOS appliance floppy) and
+       `make test-fuji6` (6502, the system's first program), each
+       starting its own FujiNet-PC and hub on a copy of the fixture
+       folder (`tests/emu/fujirig.py`), so a mount never stays in the
+       rig's config.  Break-runs: mount without Set device full path,
+       and eject without Unmount image, each fail.  Not in `make test`
+       until step 7.
+     - The 6502 build links `b6_mul16to32` (`src/sys6502/mul6502.s`)
+       itself.  The kit's `Makefile.6502` does not, so a kit program
+       that makes a 16 x 16 -> 32 product fails to link: a kit gap,
+       not fixed here.
+     - b6scan and b6asm now scan FUJINET's 6502 code.
 5. **Settings.**
    - A dialog edits the host slots.
    - A Wi-Fi dialog shows the status and the adapter config (IP and

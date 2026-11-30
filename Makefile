@@ -933,6 +933,19 @@ build/appsld/dup.o: src/apps/diskops.h src/apps/mkfs.h
 DUP_OBJS = $(G4A_LIB_LD) build/appsld/dup.o build/appsld/diskops.o build/appsld/mkfs.o
 $(eval $(call g4a,dup,$(DUP_OBJS),2560,256,2048,,,$(LIB_LD)))
 
+# FUJINET (src/apps/fujinet.c, docs/fujinet-plan.md step 4): the
+# FujiNet's hosts browsed and its drives filled, every frame through
+# src/apps/fujicmd.c and Dsio.  Large-data, so the resource and the
+# folder's entries are far; one source for both CPUs.
+build/fujinet.rsc build/fujirsc.h: tools/fujirsc.py tools/rsc.py tools/aesref.py VERSION
+	@mkdir -p build
+	python3 tools/fujirsc.py build/fujinet.rsc build/fujirsc.h
+
+build/appsld/fujinet.o: build/fujirsc.h src/apps/fujicmd.h
+build/appsld/fujicmd.o: src/apps/fujicmd.h
+FUJINET_OBJS = $(G4A_LIB_LD) build/appsld/fujinet.o build/appsld/fujicmd.o
+$(eval $(call g4a,fujinet,$(FUJINET_OBJS),2560,256,2048,,,$(LIB_LD)))
+
 # The calculator AS AN ACCESSORY: the same calc.o, the other main().
 # The ST shipped one, and it is what the Desk menu is FOR -- a thing you
 # want while you are using something else.  Large-data like the control
@@ -2119,7 +2132,7 @@ farscan: build/run8_stub.h build/lang_rsc.h build/fsel_rsc.h build/gemdata.h bui
 # compiles, read by host clang; the self-test runs first, and
 # tools/bsp6502/b6cast.py holds the rules to the vendor's simulator
 # (tools/bsp6502/b6scan.py, docs/6502.md).
-b6scan: build/run8_stub.h build/lang_rsc.h build/fsel_rsc.h build/gemdata.h build/version.h
+b6scan: build/run8_stub.h build/lang_rsc.h build/fsel_rsc.h build/gemdata.h build/version.h build/fujirsc.h
 	python3 tools/bsp6502/b6scan.py
 
 # B17's scan: every source compiled alone at -O2, looking for a call the
@@ -2582,6 +2595,17 @@ test-m62: build/m15g-boot.atr
 # a FujiNet-PC running (the plan's step 1), so not in `make test` yet.
 test-dsio: build/m15g-boot.atr
 	python3 tests/emu/dsio_fuji.py
+
+# FUJINET (docs/fujinet-plan.md, step 4): the program on an appliance
+# floppy, G4DOS starting it in the desktop's place, against a FujiNet-PC
+# and a NetSIO hub the gate starts itself (tests/emu/fujirig.py) on a
+# fresh copy of the fixture folder.  Not in `make test` until step 7.
+build/fuji-test.atr: build/gem.xex build/fujinet.g4a build/fujinet.rsc build/lang.rsc build/gem4xe.cfg \
+                     build/816.com tools/mkfloppy.py tools/mkcf.py tools/atr.py build/fdos.elf build/fdboot.elf
+	@rm -f $@
+	python3 tools/mkfloppy.py $@ --app build/fujinet.g4a --add build/fujinet.rsc 'GEM>FUJINET.RSC'
+test-fuji: build/fuji-test.atr build/gem.sym build/fujirsc.h
+	python3 tests/emu/fujinet.py
 
 test-m58: build/gem-shots.atr build/cpanelacc.sym
 	python3 tests/emu/m58_cpxkit.py

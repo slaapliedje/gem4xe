@@ -538,9 +538,64 @@ build/cpanel6.elf: $(C6P_OBJ) src/app/gemappm6502.scm tools/bsp6502/bankcheck.py
 build/cpanel6.g6a: build/cpanel6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
 	python3 tools/bsp6502/mkxex6502.py --g6a --pack $< $@
 
+# ---- FUJINET as a 6502 program (docs/fujinet-plan.md, step 4) -------------
+# src/apps/fujinet.c, the 65C816's source unchanged: the program in bank
+# 1, the FujiNet's commands (fujicmd.c) in bank 2, the kit's gemlib.c in
+# bank 3.  FUJINET.G6A beside FUJINET.RSC.
+FJ6        = $(B6)/fj6
+FJ6_BANKS  = --bank pb1=1 --bank pb2=2 --bank pb3=3
+FJ6_UNITS  = fujinet fujicmd gemlib
+# b6_mul16to32 (src/sys6502/mul6502.s) for the 32-bit products bankasm
+# sends there: the runtime's own swaps two bytes.
+FJ6_OBJ    = $(P6M)/crt6502m.o $(P6M)/gemabi6502.o $(P6M)/farm6502.o $(P6M)/enter6502.o \
+             $(B6)/res/mul6502s.o $(FJ6_UNITS:%=$(FJ6)/bank/%.o)
+FJ6_DEPS   = src/apps/fujinet.c src/apps/fujicmd.c src/apps/fujicmd.h \
+             src/app/gemlib.c src/app/gem.h src/portab.h build/fujirsc.h
+$(FJ6)/w/fujinet.c: ; @mkdir -p $(dir $@); printf '#pragma clang section text="pb1"\n#include "../../../../src/apps/fujinet.c"\n' > $@
+$(FJ6)/w/fujicmd.c: ; @mkdir -p $(dir $@); printf '#pragma clang section text="pb2"\n#include "../../../../src/apps/fujicmd.c"\n' > $@
+$(FJ6)/w/gemlib.c:  ; @mkdir -p $(dir $@); printf '#pragma clang section text="pb3"\n#include "../../../../src/app/gemlib.c"\n' > $@
+$(FJ6)/asm/%.s: $(FJ6)/w/%.c $(FJ6_DEPS)
+	@mkdir -p $(dir $@)
+	$(CC6) $(KITFLAGS6) -I build -I src/apps --no-cross-call -c $< -o $(FJ6)/asm/$*.tmp --assembly-source=$@
+$(FJ6)/fj6.idx: $(FJ6_UNITS:%=$(FJ6)/asm/%.s) tools/bsp6502/bankasm.py
+	python3 tools/bsp6502/bankasm.py --index $@ $(FJ6_BANKS) $(FJ6_UNITS:%=$(FJ6)/asm/%.s)
+$(FJ6)/bank/%.o: $(FJ6)/asm/%.s $(FJ6)/fj6.idx tools/bsp6502/bankasm.py tools/bsp6502/bankcheck.py
+	@mkdir -p $(dir $@) $(FJ6)/basm
+	python3 tools/bsp6502/bankasm.py $< $(FJ6)/basm/$*.b.s --tu $* $(FJ6_BANKS) \
+	    --index $(FJ6)/fj6.idx --trampoline _pcall --switch-in-bank --fast-frames
+	python3 tools/bsp6502/bankcheck.py --asm $(FJ6)/basm/$*.b.s $(FJ6_BANKS) --index $(FJ6)/fj6.idx
+	$(AS6) --core 6502 $(FJ6)/basm/$*.b.s -o $@
+build/fujinet6.elf: $(FJ6_OBJ) src/app/gemappm6502.scm tools/bsp6502/bankcheck.py
+	$(LN6) src/app/gemappm6502.scm $(FJ6_OBJ) \
+	    -o $@ $(CAL6)/lib/clib-6502.a --verbose --list-file build/fujinet6.map > /dev/null
+	python3 tools/bsp6502/bankcheck.py build/fujinet6.map --elf $@ || { rm -f $@; exit 1; }
+build/fujinet6.g6a: build/fujinet6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
+	python3 tools/bsp6502/mkxex6502.py --g6a --pack $< $@
+
+# its gate (tests/emu/fujinet.py --6502): the system's disk in D1:, and
+# FUJINET.G6A in D2: as the program the system starts at the go, beside
+# its resource -- against the FujiNet-PC the gate starts.  Not in `make
+# test` until step 7.
+build/a6d-fuji.atr: build/fujinet6.g6a build/fujinet.rsc
+	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
+	@rm -f $@
+	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ P6PROG.G6A --sweep --compact \
+	    --add build/fujinet.rsc FUJINET.RSC
+# The system's first program runs with D1: current, where rsrc_load
+# looks: the boot disk carries FUJINET.RSC as it carries DESKTOP.RSC.
+build/a6d-fboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc build/fujinet.rsc
+	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
+	@rm -f $@
+	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ AUTORUN.SYS --sweep --compact \
+	    --add build/desktop.rsc DESKTOP.RSC --add build/deskicon.rsc DESKICON.RSC --add build/prefs.rsc PREFS.RSC \
+	    --add build/fujinet.rsc FUJINET.RSC
+test-fuji6: build/a6d-fboot.atr build/a6d-fuji.atr
+	python3 tests/emu/fujinet.py --6502
+.PHONY: test-fuji6
+
 # cc6502's generated assembly, for a call made with a scratch argument
 # (tools/bsp6502/b6asm.py): every banked unit's, so the programs first.
-b6asm: build/a6.elf build/v6.elf build/c6.elf build/i6.elf build/p6mprog.elf
+b6asm: build/a6.elf build/v6.elf build/c6.elf build/i6.elf build/p6mprog.elf build/fujinet6.elf
 	python3 tools/bsp6502/b6asm.py
 
 .PHONY: test-a6 test-a6m test-a6v test-e6 test-e6n test-p6 test-p6a test-b6probe test-p6m test-p6ma test-d6 test-d6v test-d6sio test-f6a b6asm
