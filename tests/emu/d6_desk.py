@@ -126,8 +126,7 @@ def main(argv):
         return b.peek(a) | (b.peek(a + 1) << 8)
 
     def poke16(a, v):
-        b.poke(a, v & 0xFF)
-        b.poke(a + 1, (v >> 8) & 0xFF)
+        b.memload(a, bytes([v & 0xFF, (v >> 8) & 0xFF]))   # one command: two POKEs can tear (m7_form.poke16)
 
     def rom_out():
         """The RAM under the ROM reads as RAM only with the ROM out: the

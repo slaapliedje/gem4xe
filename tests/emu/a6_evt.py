@@ -116,9 +116,8 @@ def main():
         v = d[0] | (d[1] << 8)
         return v - 0x10000 if v & 0x8000 else v
 
-    def poke16(a, v):
-        b.poke(a, v & 0xFF)
-        b.poke(a + 1, (v >> 8) & 0xFF)
+    def poke16(a, v):                   # one command: two POKEs can tear
+        b.memload(a, bytes([v & 0xFF, (v >> 8) & 0xFF]))      # (m7_form.poke16)
 
     ptr = sym["ptr_state"]
 
@@ -355,6 +354,11 @@ def main():
         check(btn and (btn[0][1], btn[0][2]) == DESK_AT and btn[0][6] == 1,
               f"a click on the desk: MU_BUTTON at {DESK_AT}, one click")
         move(DESK2_AT)
+        # ...and idle before the pair: the AES counts clicks only while the
+        # program waits in evnt_multi, and four presses two frames apart
+        # land between its waits if it is still busy with the click above
+        # -- a suite run once logged none at all ([])
+        settle()
         button(1, 2)
         button(0, 2)
         button(1, 2)

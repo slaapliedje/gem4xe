@@ -334,8 +334,11 @@ CASES = [
 # -- driving the target -----------------------------------------------------
 
 def poke16(b, addr, value):
-    b.poke(addr, value & 0xFF)
-    b.poke(addr + 1, (value >> 8) & 0xFF)
+    """Both bytes in ONE bridge command.  Two POKEs could tear: in a warp
+    suite the machine runs between commands, and a VBI that read the
+    pointer between them saw the new low byte with the old high -- x 400
+    ($190) became 144 ($090), over another menu's title (test-n6v)."""
+    b.memload(addr, bytes([value & 0xFF, (value >> 8) & 0xFF]))
 
 
 def apply_step(b, ptr, step, done=None):

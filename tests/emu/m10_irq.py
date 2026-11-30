@@ -63,8 +63,7 @@ VEC_BASE, VEC_LEN = 0xFFE4, 12
 
 
 def poke16(b, addr, value):
-    b.poke(addr, value & 0xFF)
-    b.poke(addr + 1, (value >> 8) & 0xFF)
+    b.memload(addr, bytes([value & 0xFF, (value >> 8) & 0xFF]))   # one command: two POKEs can tear (m7_form.poke16)
 
 
 def run_script(b, sa, count_addr, words):

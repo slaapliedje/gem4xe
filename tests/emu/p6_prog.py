@@ -204,8 +204,7 @@ def main(argv):
         return b.peek(at) | (b.peek(at + 1) << 8)
 
     def poke16(at, v):
-        b.poke(at, v & 0xFF)
-        b.poke(at + 1, (v >> 8) & 0xFF)
+        b.memload(at, bytes([v & 0xFF, (v >> 8) & 0xFF]))   # one command: two POKEs can tear (m7_form.poke16)
     try:
         b.frames(500)
         for _ in range(0, 9000, 50):

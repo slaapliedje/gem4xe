@@ -145,10 +145,10 @@ def main(argv):
         return s[:s.index(0)].decode("latin-1") if 0 in s else repr(s)
 
     def move(xy):
-        b.poke(ptr, xy[0] & 0xFF)
-        b.poke(ptr + 1, xy[0] >> 8)
-        b.poke(ptr + 2, xy[1])
-        b.poke(ptr + 3, 0)
+        # x and y in ONE command: as four POKEs, a VBI between them once
+        # saw x's new low byte with its old high one -- 400 ($190) as 144,
+        # over View's title, so View dropped where File was looked for
+        b.memload(ptr, bytes([xy[0] & 0xFF, xy[0] >> 8, xy[1] & 0xFF, xy[1] >> 8]))
         b.frames(40)
 
     def click():                        # the ST mouse's button: port 2's trigger
