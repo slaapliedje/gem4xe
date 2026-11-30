@@ -102,6 +102,7 @@ MANIFEST = [
     ("lib6502/gemabi6502.s",    "src/app/gemabi6502.s"),
     ("lib6502/farm6502.s",      "src/app/farm6502.s"),     # gem.h's fa_*
     ("lib6502/enter6502.s",     "src/sys6502/enter6502.s"),  # frame helpers
+    ("lib6502/mul6502.s",       "src/sys6502/mul6502.s"),    # b6_mul16to32
     ("lib6502/gemappm6502.scm", "src/app/gemappm6502.scm"),
     ("tools/bsp6502/bankasm.py",   "tools/bsp6502/bankasm.py"),
     ("tools/bsp6502/bankcheck.py", "tools/bsp6502/bankcheck.py"),

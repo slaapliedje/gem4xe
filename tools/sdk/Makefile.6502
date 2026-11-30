@@ -83,7 +83,10 @@ SRC_$(APPU)  := $(APP)
 SRC_gemlib   := lib/gemlib.c
 $(foreach s,$(SRCS),$(eval SRC_$(basename $(notdir $(s))) := $(s)))
 
-RUNTIME = $(B)/crt6502m.o $(B)/gemabi6502.o $(B)/farm6502.o $(B)/enter6502.o
+# mul6502.o: b6_mul16to32, where bankasm sends a 16 x 16 -> 32 product
+# (cc6502's own _Mul16to32 swaps its bytes); unused, the link drops it
+RUNTIME = $(B)/crt6502m.o $(B)/gemabi6502.o $(B)/farm6502.o $(B)/enter6502.o \
+          $(B)/mul6502.o
 OBJS    = $(RUNTIME) $(UNITS:%=$(B)/bank/%.o)
 
 all: $(NAME).g6a

@@ -96,7 +96,8 @@ ends with `Ptermres` and stays -- see "Starting at boot" below.
                         sources follow to avoid them.  READ THIS
     Makefile.6502       the same program for a stock 6502 ("The 6502")
     lib6502/            its start-up, call gates, far-memory accessors,
-                        frame helpers and the linker's rules
+                        frame helpers, a 32-bit multiply and the
+                        linker's rules
     tools/bsp6502/      bankasm/bankcheck (calls between banks), the
                         .G6A packer, and the two scans
     doc/ccbug6.md       cc6502's own defects
