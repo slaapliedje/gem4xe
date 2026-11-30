@@ -10,6 +10,14 @@
  *   - the DRIVES, D1: to D8: as the FujiNet has them, where Eject takes
  *     the selected one's disk out.
  *
+ * And two dialogs from the Options menu (step 5): the HOSTS, the eight
+ * host slots edited and written back; and WI-FI, the network the FujiNet
+ * is on, its address and firmware, the networks a scan finds, and a
+ * password to join one.  THE PASSWORD IS NEVER KEPT: the program never
+ * asks the FujiNet for the stored one (Get SSID answers with it), and
+ * the one typed is sent once and then wiped, from the frame's buffer and
+ * from the dialog's field both.
+ *
  * A click selects a line, a double-click or Return opens it, and the
  * arrow keys move the selection.  The FujiNet keeps what is mounted
  * itself: Set device full path and Unmount image both save its config
@@ -69,6 +77,11 @@ static uint8_t ebuf[FN_ENT_LEN];
 static char pbuf[FN_PATH_LEN];          /* a path as a frame sends it */
 static char line[LINEW], info[LINEW + 40], title[24], mname[MT_NAMEW + 1];
 static char msg[300];
+static char wl1[48], wl2[48], wl3[32];  /* the Wi-Fi dialog's lines */
+static char nets[8][WF_LABELW + 1];     /* ...its network buttons' labels */
+static char ssids[8][FN_SSID_LEN];      /* ...and the networks' names whole */
+static uint8_t acbuf[FN_AC_LEN];
+uint8_t netcfg[FN_NETCFG_LEN];          /* Set SSID's frame: wiped once sent */
 
 static WORD work_in[11] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 };
 static WORD work_out[57];
@@ -728,6 +741,244 @@ static void eject(WORD d)
     refresh();
 }
 
+/* -- the settings (step 5) -------------------------------------------------- */
+
+/* In the 6502's second bank, beside fujicmd.c: the first is full. */
+BANK_TEXT("pb2")
+
+/* An editable field's text: what was typed, the template's own
+ * characters not in it (src/apps/general.c). */
+static FPTR(char) ted_text(GEMTREE t, WORD ob)
+{
+    FPTR(TEDINFO) ted = FP_OF(TEDINFO, (uint32_t)TGET(t, ob, ob_spec.index));
+
+    return FP_OF(char, (uint32_t)FGET(TEDINFO, ted, te_ptext));
+}
+
+static void ted_put(GEMTREE t, WORD ob, const char *s, uint16_t places)
+{
+    FPTR(char) p = ted_text(t, ob);
+    uint16_t k;
+
+    for (k = 0; k < places && s[k]; k++)
+        FPUT(char, p, k, s[k]);
+    FPUT(char, p, k, 0);
+}
+
+static void ted_get(GEMTREE t, WORD ob, char *d, uint16_t places)
+{
+    FPTR(char) p = ted_text(t, ob);
+    uint16_t k;
+    char c;
+
+    for (k = 0; k < places && (c = FAT(char, p, k)) != 0; k++)
+        d[k] = c;
+    d[k] = 0;
+}
+
+/* Every place of a field zeroed, not only its first. */
+static void ted_wipe(GEMTREE t, WORD ob, uint16_t places)
+{
+    FPTR(char) p = ted_text(t, ob);
+    uint16_t k;
+
+    for (k = 0; k <= places; k++)
+        FPUT(char, p, k, 0);
+}
+
+static void set_text(GEMTREE t, WORD ob, char *s)
+{
+    TSET(t, ob, ob_spec.index, (int32_t)(uint32_t)(char FAR *)s);
+}
+
+#ifdef __CALYPSI_TARGET_6502__
+/* 0, and volatile: cc6502 5.18 passed dialog's own t on to form_center
+ * with _Zp still its scratch (b6asm found it; src/aes/objc.c's ob_zero
+ * is the same cure).  A value it must compute stays in the register. */
+static volatile uint8_t fj_zero;
+#define FWD(t)  ((GEMTREE)((uint32_t)(t) | fj_zero))
+#else
+#define FWD(t)  (t)
+#endif
+
+/* A dialog drawn, done and taken down: the exit button. */
+static WORD dialog(GEMTREE t, WORD edit)
+{
+    WORD x, y, w, h, b;
+
+    form_center(FWD(t), &x, &y, &w, &h);
+    form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
+    objc_draw(t, 0, 8, x, y, w, h);
+    b = (WORD)(form_do(t, edit) & 0x7FFF);
+    set_state(t, b, NORMAL);
+    form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
+    return b;
+}
+
+static void edit_hosts(void)
+{
+    GEMTREE t;
+    char name[FN_HOST_LEN + 1];
+    WORD h;
+    uint16_t k, n;
+
+    graf_mouse(BUSYBEE, 0);
+    read_hosts();
+    graf_mouse(ARROW, 0);
+    rsrc_gaddr(R_TREE, ADHOSTS, (GEMADDR *)&t);
+    for (h = 0; h < FN_HOSTS; h++) {
+        host_name(h, name);
+        ted_put(t, HO1 + h, name, HO_PLACES);
+    }
+    if (dialog(t, HO1) != HOOK)
+        return;
+    for (h = 0; h < FN_HOSTS; h++) {
+        ted_get(t, HO1 + h, name, HO_PLACES);
+        n = slen(name);
+        while (n && name[n - 1] == ' ')
+            n--;
+        for (k = 0; k < FN_HOST_LEN; k++)
+            hosts[h * FN_HOST_LEN + k] = (uint8_t)(k < n ? name[k] : 0);
+    }
+    graf_mouse(BUSYBEE, 0);
+    if (fn_write_hosts(hosts) != 0) {
+        fn_present();
+        graf_mouse(ARROW, 0);
+        alert(ST_NOSAVE, 0, 0);
+        graf_mouse(BUSYBEE, 0);
+    }
+    read_hosts();
+    graf_mouse(ARROW, 0);
+    if (view == V_HOSTS)
+        refresh();
+}
+
+static uint16_t ip_text(char *d, const uint8_t *ip)
+{
+    uint16_t k = 0, i;
+
+    for (i = 0; i < 4; i++) {
+        k += udec(d + k, ip[i], 0);
+        if (i < 3)
+            d[k++] = '.';
+    }
+    d[k] = 0;
+    return k;
+}
+
+static WORD same(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+/* The networks a scan finds, up to eight: their names in ssids, the
+ * buttons' labels in nets.  How many. */
+static WORD wifi_scan(void)
+{
+    uint8_t c4[4], sb[FN_SCAN_LEN];
+    WORD n, i;
+    uint16_t k;
+
+    if (fn_scan(c4) != 0)
+        return 0;
+    n = c4[0] > 8 ? 8 : c4[0];
+    for (i = 0; i < n; i++) {
+        if (fn_scan_result(i, sb) != 0)
+            return i;
+        for (k = 0; k < FN_SSID_LEN - 1 && sb[k]; k++)
+            ssids[i][k] = (char)sb[k];
+        ssids[i][k] = 0;
+        for (k = 0; k < WF_LABELW && ssids[i][k]; k++)
+            nets[i][k] = ssids[i][k];
+        nets[i][k] = 0;
+    }
+    return n;
+}
+
+static void wifi(void)
+{
+    GEMTREE t;
+    WORD n, i, b, pick;
+    uint8_t st[1];
+    uint16_t k;
+    uint32_t v;
+    LONG r;
+
+    rsrc_gaddr(R_TREE, ADWIFI, (GEMADDR *)&t);
+    for (;;) {
+        graf_mouse(BUSYBEE, 0);
+        st[0] = 0;
+        fn_wifi_status(st);
+        if (fn_adapter(acbuf) != 0)
+            for (k = 0; k < FN_AC_LEN; k++)
+                acbuf[k] = 0;
+        acbuf[FN_AC_SSID + FN_SSID_LEN - 1] = 0;
+        acbuf[FN_AC_LEN - 1] = 0;
+        n = wifi_scan();
+        graf_mouse(ARROW, 0);
+        k = rcpy(wl1, ST_WNET, sizeof wl1);
+        k = cat(wl1, k, (const char *)acbuf + FN_AC_SSID, sizeof wl1 - 18);
+        rcpy(wl1 + k, st[0] == FN_WIFI_UP ? ST_WUP : ST_WDOWN, (uint16_t)(sizeof wl1 - k));
+        k = rcpy(wl2, ST_WADDR, sizeof wl2);
+        k += ip_text(wl2 + k, acbuf + FN_AC_IP);
+        k += rcpy(wl2 + k, ST_WVER, (uint16_t)(sizeof wl2 - k));
+        cat(wl2, k, (const char *)acbuf + FN_AC_VERSION, sizeof wl2);
+        v = (uint32_t)n;
+        fill(wl3, sizeof wl3, ST_WFOUND, &v, 0);
+        set_text(t, WFLINE1, wl1);
+        set_text(t, WFLINE2, wl2);
+        set_text(t, WFFOUND, wl3);
+        pick = -1;
+        for (i = 0; i < 8; i++) {
+            if (i >= n)
+                nets[i][0] = 0;
+            set_text(t, WFNET1 + i, nets[i]);
+            set_state(t, WFNET1 + i, i < n ? NORMAL : DISABLED);
+            if (i < n && pick < 0 && same(ssids[i], (const char *)acbuf + FN_AC_SSID))
+                pick = i;
+        }
+        if (pick < 0 && n)
+            pick = 0;
+        if (pick >= 0)
+            set_state(t, WFNET1 + pick, SELECTED);
+        ted_wipe(t, WFPASS, WF_PLACES);
+        b = dialog(t, WFPASS);
+        if (b != WFSCAN)
+            break;
+    }
+    if (b != WFOK) {
+        ted_wipe(t, WFPASS, WF_PLACES);
+        return;
+    }
+    for (i = 0; i < n && !radio_on(t, WFNET1 + i); i++)
+        ;
+    if (i >= n) {
+        ted_wipe(t, WFPASS, WF_PLACES);
+        alert(ST_WNONE, 0, 0);
+        return;
+    }
+    for (k = 0; k < FN_NETCFG_LEN; k++)
+        netcfg[k] = 0;
+    for (k = 0; k < FN_SSID_LEN - 1 && ssids[i][k]; k++)
+        netcfg[k] = (uint8_t)ssids[i][k];
+    ted_get(t, WFPASS, (char *)netcfg + FN_SSID_LEN, WF_PLACES);
+    ted_wipe(t, WFPASS, WF_PLACES);
+    graf_mouse(BUSYBEE, 0);
+    r = fn_set_ssid(netcfg);
+    for (k = 0; k < FN_NETCFG_LEN; k++)
+        netcfg[k] = 0;
+    if (r != 0)
+        fn_present();
+    graf_mouse(ARROW, 0);
+    alert(r == 0 ? ST_WJOIN : ST_WNOJOIN, 0, ssids[i]);
+}
+
+BANK_TEXT("pb1")
+
 /* -- what a person does ------------------------------------------------------- */
 
 static void open_sel(void)
@@ -771,6 +1022,8 @@ static WORD do_menu(WORD title_obj, WORD item)
     case EJECTITEM:  eject(sel); break;
     case HOSTSITEM:  show_hosts(); break;
     case DRIVESITEM: show_drives(); break;
+    case EHOSTITEM:  edit_hosts(); break;
+    case WIFIITEM:   wifi(); break;
     case QUITITEM:   quit = TRUE; break;
     default: break;
     }
@@ -797,6 +1050,8 @@ static WORD do_key(WORD ks, WORD kr)
         case 'E': if (view == V_DRIVES) return do_menu(0, EJECTITEM); break;
         case 'H': return do_menu(0, HOSTSITEM);
         case 'D': return do_menu(0, DRIVESITEM);
+        case 'K': return do_menu(0, EHOSTITEM);
+        case 'W': return do_menu(0, WIFIITEM);
         case 'Q': return do_menu(0, QUITITEM);
         default: break;
         }

@@ -200,6 +200,31 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
    - The password is typed, sent once and never kept or shown.  The
      FujiNet's own Get SSID answers with it, so the program blanks it
      before anything is drawn.
+   - **Built 2026-11-29**: Options > Hosts... (^K) and Wi-Fi... (^W).
+     - The program **never sends Get SSID**: the network it is on comes
+       from Get adapter config, so the stored password never reaches the
+       Atari at all.  The typed one is sent once in Set SSID's frame,
+       then that frame and the dialog's field are both zeroed.
+     - The password field takes 36 characters, the most a 50-column
+       dialog holds; a WPA passphrase may be up to 63.  Longer ones
+       cannot be typed here yet.
+     - Up to eight networks from a scan, as radio buttons; the one the
+       FujiNet is on is picked when the scan finds it.
+     - FujiNet-PC's Wi-Fi is a stand-in (`fnDummyWiFi.cpp`): it is on
+       "Dummy Cafe", a scan finds "Dummy Cafe 0" to "15", and Set SSID
+       always succeeds.  So the gate proves the frames and the dialog,
+       not a real join.
+     - Gates (`test-fuji`, `test-fuji6`): a name typed into slot 2 is in
+       the FujiNet's config and the hosts view; the Wi-Fi dialog shows
+       the network, the firmware and the scan; Connect puts the network
+       and a made-up password in the FujiNet's config; and the program's
+       variables (all of them, near and far, read whole) hold the
+       password nowhere afterwards.  Break-run: with the frame not
+       wiped after sending, that check fails.
+     - On the 6502 the settings code is in bank 2 (bank 1 has 1.2 KB
+       left).  b6asm found cc6502's forwarded-argument bug in
+       `dialog()`: the dialog ran but was never drawn.  The cure is
+       objc.c's, a volatile zero ORed in.
 6. **Mounting under a running system.**  This is the risky step.
    - The disk in a slot changes under G4DOS and under any open drive
      window.  The program tells the kernel that the drive's media

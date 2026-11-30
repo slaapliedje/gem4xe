@@ -33,7 +33,13 @@ mount and every eject.
     FujiNet does not hold); the FujiNet's config then names it, and so
     does the program's own copy of the drives;
   - the Drives view (^D): the drive shown with it; Eject (^E) and its
-    alert take it out, and the config no longer has it.
+    alert take it out, and the config no longer has it;
+  - Options > Hosts (^K): Host 1 shown in its field, a name typed into
+    slot 2 and saved -- in the FujiNet's config, and in the hosts view;
+  - Options > Wi-Fi (^W): the network the FujiNet is on, the firmware,
+    the networks FujiNet-PC's stand-in scan finds; a password typed and
+    Connect: the FujiNet's config has the network and the password, and
+    the program's memory holds the password nowhere after.
 
     python3 tests/emu/fujinet.py [--6502]
 """
@@ -110,6 +116,14 @@ class M816:
 
     def mem(self, name, size):
         return bytes(self.b.memdump(self.at(name), size))
+
+    def variables(self):
+        """All the program's variables, near and far, as they stand."""
+        d = self.b.memdump(self.syms["app_vars"], 3)
+        base = d[0] | (d[1] << 8) | (d[2] << 16)
+        near = self.b.peek16(self.syms["app_near"])
+        return (bytes(self.b.memdump(base, self.h["vars_size"]))
+                + bytes(self.b.memdump(near, self.h["near_size"])))
 
     def entries(self, n):
         d = self.mem("ents", 4)
@@ -192,6 +206,11 @@ class M6502:
     def entries(self, n):
         return None                         # far, in a 6502 bank
 
+    def variables(self):
+        """A program's RAM under the ROM, all of it (gemappm6502.scm)."""
+        self.rom_out()
+        return bytes(self.b.memdump(0xC020, 0x1000 - 0x20)) + bytes(self.b.memdump(0xD800, 0x2600))
+
     def settle(self, limit=3000):
         """Until two screenshots 30 frames apart are the same."""
         p0 = os.path.join(OUT, "settle.png")
@@ -267,6 +286,12 @@ def run(rig, m):
     def key(name, **kw):
         b.key(name, **kw)
         b.frames(10)
+        m.settle()
+
+    def typed(word):
+        for c in word:
+            b.key(c.upper())
+            b.frames(4)
         m.settle()
 
     def see(p, words, what):
@@ -372,6 +397,47 @@ def run(rig, m):
         key("D", ctrl=True)             # again: nothing selected, so not inverted
         park()
         see(shot("ejected"), [f"{D}:  (empty)"], "the drives after")
+
+        # OPTIONS > HOSTS: a name typed into slot 2 and saved
+        key("K", ctrl=True)
+        park()
+        see(shot("hosts-dialog"), ["The FujiNet's hosts", "1: SD"], "the Hosts dialog")
+        key("TAB")                      # to slot 2
+        typed("test")
+        key("RETURN")                   # Save
+        until(lambda: m.mem("hosts", 64)[32:36].lower() == b"test", "slot 2 saved")
+        h2 = m.mem("hosts", 64)[32:64].split(b"\0")[0].decode("latin-1")
+        cfg = rig.config()
+        check(re.search(r"\[Host2\][^\[]*name=" + re.escape(h2), cfg) is not None,
+              f"the FujiNet's config: [Host2] name={h2}")
+        key("H", ctrl=True)
+        park()
+        see(shot("hosts-after"), [f"2  {h2}"], "the hosts view after")
+
+        # OPTIONS > WI-FI: a network picked, a password typed and sent once
+        key("W", ctrl=True)
+        b.frames(120)
+        m.settle()
+        park()
+        see(shot("wifi"), ["Network: Dummy Cafe", "Firmware:", "Networks found: 8",
+                           "Dummy Cafe 1", "Dummy Cafe 7", "Password:"], "the Wi-Fi dialog")
+        pw = "zebraqx"                  # made up: FujiNet-PC's config takes it
+        typed(pw)
+        key("RETURN")                   # Connect
+        b.frames(60)
+        m.settle()
+        park()
+        see(shot("joined"), ["The FujiNet is joining"], "Connect's alert")
+        key("RETURN")
+        cfg = rig.config()
+        wf = cfg.split("[WiFi]", 1)[1].split("\n[", 1)[0] if "[WiFi]" in cfg else ""
+        check(re.search(r"^SSID=Dummy Cafe 0$", wf, re.M) and re.search(r"^passphrase=" + pw + "$", wf, re.M | re.I),
+              f"the FujiNet's config has Dummy Cafe 0 and the password: "
+              f"{[ln for ln in wf.splitlines() if ln.startswith('SSID')]}")
+        mem = m.variables()
+        check(pw.encode() not in mem.lower(),
+              f"the password is nowhere in the program's {len(mem)} bytes of variables")
+        check(not any(m.mem("netcfg", 97)), "Set SSID's frame wiped")
     finally:
         m.emu.stop()
 
