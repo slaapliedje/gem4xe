@@ -3222,21 +3222,29 @@ static void menu_rect(WORD x, WORD y, WORD w, WORD h)
  * before a pixel: 800 ms of a 1.2 s drop (docs/6502.md). */
 static void esc_menu(void)
 {
-    WORD n = contrl[3], i, k;
+    WORD n = contrl[3], i, k, i2;
     WORD mode = vwk.wrt_mode, tc = vwk.text_color;
     WORD fs = vwk.fill_style, fx = vwk.fill_index, fc = vwk.fill_color;
 
     for (i = 0; i < n; i++) {
         const WORD *m = &ptsin[MI_AT + i * MI_WORDS];
         WORD x = m[0], y = m[1], w = m[2], h = m[3], st = m[4], top = m[5];
-        uint32_t s = (uint32_t)(UWORD)m[6] | ((uint32_t)(UWORD)m[7] << 16);
+        /* m[6], m[7]: the address's low word, then its high -- its four
+         * bytes in order, read as one.  Put together from the two words,
+         * cc6502 5.18 read m[6] twice once far_strget took the address
+         * (a $80768076 stop; tools/ccbug/b6, Calypsi #95's family). */
+        uint32_t s = *(const uint32_t *)&m[6];
 
-        for (k = 0; k < INTIN_SIZE - 1; k++, s++) {
-            WORD c = (WORD)FAR_RD8(s);
+        {   /* the string in one far_strget, as bytes at intin's foot,
+             * then widened from its end: word k is written over bytes 2k
+             * and 2k + 1, which no shorter index still has to read. */
+            const uint8_t *b = (const uint8_t *)intin;
 
-            if (!c)
-                break;
-            intin[k] = c;
+            far_strget((char *)intin, s, INTIN_SIZE);
+            for (k = 0; b[k]; k++)
+                ;
+            for (i2 = k; i2-- > 0; )
+                intin[i2] = b[i2];
         }
         vwk.wrt_mode = MD_TRANS - 1;
         vwk.text_color = 1;                         /* BLACK */
