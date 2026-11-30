@@ -537,10 +537,39 @@ static void host_next(void)
     host_run();
 }
 
+/* THE HEAP FILLED, when $063C is 'F' (test-n6's purge check): blocks of
+ * an owner of its own until far_alloc refuses -- 16 KB, then 1 KB, then 64
+ * bytes -- so that every purgeable block, the kept pictures of the
+ * drop-downs among them (src/aes/menu.c, mk_keep), has had to go first:
+ * far_alloc gives up level 3, then 2 and 1, before it refuses.  How many
+ * it took in $0638-9 and how many were purged in $063A; then all freed,
+ * and $063C 'f'. */
+static void host_fill(void)
+{
+    static const uint16_t sz[3] = { 16384, 1024, 64 };
+    uint8_t own = far_owner, tag = far_tag, i;
+    uint16_t p0 = far_purged, n = 0;
+
+    far_owner = far_new_owner();
+    far_tag = OWN_TAG(OWN_APP, 0);
+    for (i = 0; i < 3; i++)
+        while (far_alloc(sz[i]))
+            n++;
+    STATUS[0x38] = (unsigned char)n;
+    STATUS[0x39] = (unsigned char)(n >> 8);
+    STATUS[0x3A] = (unsigned char)(far_purged - p0);
+    far_free_owner(far_owner);
+    far_owner = own;
+    far_tag = tag;
+    STATUS[0x3C] = 'f';
+}
+
 static void host_loop(void)
 {
     for (;;) {
         ev_timer(100);
+        if (STATUS[0x3C] == 'F')
+            host_fill();
         if (g6_cur && g6_cur->p_ctx.live == CTX_DONE)
             host_next();
     }

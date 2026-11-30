@@ -209,7 +209,7 @@ static void menu_sr(WORD saveit, OBTREE tree, WORD imenu)
  * of them, the oldest replaced. */
 #define MK_MAX  6
 #define MK_HEAD 12                      /* the key and the rectangle */
-static uint32_t mk_at[MK_MAX];
+uint32_t mk_at[MK_MAX];                 /* the blocks, 0 for none: test-n6 too */
 static uint8_t  mk_next;
 uint16_t mk_hits;                       /* pictures put back, for test-n6 */
 

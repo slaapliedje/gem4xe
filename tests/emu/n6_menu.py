@@ -18,6 +18,10 @@ gate holds the desktop, loaded as test-d6 loads it, to:
     mk_keep/mk_show), the same again, with one more in mk_hits; on ANTIC
     each picture put back over a desk of noise is what drawing it there
     draws, so a picture carries nothing from under the menu;
+  - the purge: A6 fills the far heap ($063C 'F', src/a6_evt.c's
+    host_fill) until far_alloc refuses, so the kept pictures (purge
+    level 3) must go and far_purge_hook must clear them from mk_at; then
+    File's next drop is drawn, not put back, the same pixels, and kept;
   - Desk > About gem4xe...: the desktop's own message buffer (G.g_rmsg,
     in its RAM under the ROM) holds MN_SELECTED for DESKMENU/ABOUITEM;
     the About box is drawn over the desk, and says what the machine is:
@@ -282,6 +286,8 @@ def main(argv):
                   f"...drawn and kept ({d2} differ), then put back from what was kept "
                   f"({d3} differ; pictures put back each time: {gained}, "
                   f"want [0, 0, 0 or 1, 1])")
+            if name == "FILE_T":
+                file0 = shotz[0]
         b.poke(fast, 3)
 
         # A PICTURE IS ONLY WHAT THE DROP PAINTS: what lay under the menu
@@ -329,6 +335,68 @@ def main(argv):
             b.memload(scr, before)
             b.poke(fast, 3)
             b.frames(10)
+
+        # UNDER PRESSURE (src/sys/farmem.c, PURGING): with every menu
+        # kept, A6 fills the far heap until far_alloc refuses (src/a6_evt.c,
+        # host_fill), so each picture -- purge level 3 -- has had to go,
+        # and far_purge_hook must have told the cache (src/aes/menu.c,
+        # mn_kept_purged): no block left in mk_at.  With the heap given
+        # back, File's next drop is drawn, not put back -- a block freed
+        # and still named would be copied from whatever took its place --
+        # the same screen as before, and kept again: the drop after is.
+        mk_at = sym("mk_at")
+
+        def kept():
+            m = bytes(b.memdump(mk_at, 24))
+            return [k for k in range(0, 24, 4) if any(m[k:k + 4])]
+
+        def drop_file(tag):
+            h0 = w16(hits)
+            move(at["FILE_T"])
+            last = None
+            for _ in range(40):
+                b.frames(25)
+                now = region("SCREEN", f"0-{tag}-poll")
+                if last is not None and now == last and differ(now, screen0) > 300:
+                    break
+                last = now
+            # parked, and the screen still: keeping the picture (four
+            # times ANTIC's on the VBXE) changes nothing on it, so the
+            # pointer once stood on the title still at a fixed wait
+            move(at["PARK"])
+            last = None
+            for _ in range(40):
+                b.frames(25)
+                shot = region("SCREEN", f"0-{tag}")
+                if shot == last:
+                    break
+                last = shot
+            got = w16(hits) - h0
+            click()
+            b.frames(150)
+            return shot, got
+
+        k0 = kept()
+        b.poke(STATUS + 0x3C, ord("F"))
+        for _ in range(300):
+            b.frames(10)
+            if b.peek(STATUS + 0x3C) == ord("f"):
+                break
+        done = b.peek(STATUS + 0x3C) == ord("f")
+        took = b.peek(STATUS + 0x38) | b.peek(STATUS + 0x39) << 8
+        purged = b.peek(STATUS + 0x3A)
+        k1 = kept()
+        check(len(k0) >= 4 and done and took > 40 and purged >= len(k0) and not k1,
+              f"the far heap filled ({'done' if done else 'NOT done'}, {took} blocks): "
+              f"{len(k0)} kept pictures before, {purged} blocks purged, "
+              f"{len(k1)} still named after (want 0)")
+        s1, g1 = drop_file("purge1")
+        s2, g2 = drop_file("purge2")
+        d1, d2 = differ(s1, file0), differ(s2, file0)
+        check(g1 == 0 and g2 == 1 and d1 == 0 and d2 == 0 and len(kept()) == 1,
+              f"...and File after it drawn again ({d1} pixels differ), kept again, then "
+              f"put back ({d2} differ; put back {[g1, g2]}, want [0, 1]; "
+              f"{len(kept())} kept, want 1)")
 
         # Desk > About gem4xe...
         def about_chosen():
