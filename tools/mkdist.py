@@ -172,6 +172,8 @@ SYSTEM = [
     ("dup.rsc", "DUP.RSC"),
     ("mines.g4a", "MINES.PRG"),
     ("mines.rsc", "MINES.RSC"),
+    ("fujinet.g4a", "FUJINET.PRG"),
+    ("fujinet.rsc", "FUJINET.RSC"),
     ("clockacc.g4a", "CLOCK.ACC"),
     ("cpanelacc.g4a", "CONTROL.ACC"),
     ("cpanel.rsc", "CPANEL.RSC"),
@@ -230,6 +232,11 @@ WHAT_IT_IS = {
                   "makes new ones -- the archives the Atari's ARC, SEA's "
                   "ARC and PKARC write.  Drop an .ARC on it to open it",
     "GEMARC.RSC": "its menus, alerts and words",
+    "FUJINET.PRG": "the FujiNet on the serial bus: browses its hosts' "
+                   "folders, puts a disk image in a drive (D2: to D8:) "
+                   "and takes it out, and edits its host list and its "
+                   "Wi-Fi network",
+    "FUJINET.RSC": "its menus, dialogs, alerts and words",
     "EDIT.PRG": "a small text editor, for a CONFIG.SYS, a batch file or "
                 "a README: Show a document from the desktop and press "
                 "Return.  Atari files keep their $9B line ends and are "

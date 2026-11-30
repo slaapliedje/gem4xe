@@ -230,6 +230,17 @@ from the ST, is on the card
 and on its own disk (`gem-qed.atr`): it opens, edits and saves text,
 cuts and pastes, finds, and quits back to the desktop.
 
+**FUJINET**, in `\APPS\` (and on the 6502 floppy as `FUJINET.G6A`),
+is for a **FujiNet** on the serial bus.  Its window lists the FujiNet's
+hosts; open one to walk its folders, and open a disk image to put it in
+a drive -- D2: to D8:, read only or read-write.  D1:, which the system
+came from, is never changed, nor a drive the system already has another
+device on; a drive with a file open on it is refused until the file is
+closed.  View > Drives shows what is in each drive, and Eject takes a
+disk out.  Options > Hosts edits the host list, and Options > Wi-Fi
+shows the network and joins another: the password is sent once and
+kept nowhere.  The FujiNet remembers what is mounted itself.
+
 Translations are read from `LANG.RSC` and an alphabet from a `.FNT`
 beside it, so what the system says is on the disk rather than in the
 program.

@@ -486,7 +486,7 @@ build/a6auto.xex: build/a6.xex
 build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
                    build/desk6.g6a build/p6mprog.g6a build/cpanel6.g6a build/cpanel.rsc \
                    build/general.rsc build/color.rsc build/fdos.elf build/fdboot.elf \
-                   tools/mkfloppy.py tools/atr.py
+                   build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
 release6: build/gem6502.atr
@@ -574,8 +574,7 @@ build/fujinet6.g6a: build/fujinet6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
 
 # its gate (tests/emu/fujinet.py --6502): the system's disk in D1:, and
 # FUJINET.G6A in D2: as the program the system starts at the go, beside
-# its resource -- against the FujiNet-PC the gate starts.  Not in `make
-# test` until step 7.
+# its resource -- against the FujiNet-PC the gate starts.
 build/a6d-fuji.atr: build/fujinet6.g6a build/fujinet.rsc
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
 	@rm -f $@

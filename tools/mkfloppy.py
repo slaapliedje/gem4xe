@@ -169,7 +169,9 @@ G6502 = [("build/a6auto.xex", "GEM.COM"),
          ("build/cpanel6.g6a", "CPANEL.G6A"),
          ("build/cpanel.rsc", "CPANEL.RSC"),
          ("build/general.rsc", "GENERAL.RSC"),
-         ("build/color.rsc", "COLOR.RSC")]
+         ("build/color.rsc", "COLOR.RSC"),
+         ("build/fujinet6.g6a", "FUJINET.G6A"),
+         ("build/fujinet.rsc", "FUJINET.RSC")]
 
 
 def build_6502(out, root=None):

@@ -164,8 +164,8 @@ the way the card has them: `GEM.COM`, `DESKTOP.PRG`, `DESKTOP.RSC`,
 `\GEM\`; `HELLO.PRG`, `CALC.PRG`, `CALC.RSC`, `CLOCK.PRG`, `CLOCK.RSC`,
 `G4BENCH.PRG`, `GEMARC.PRG`, `GEMARC.RSC`, `EDIT.PRG`, `EDIT.RSC`,
 `DISKUTIL.PRG`, `DISKUTIL.RSC`, `DUP.PRG`, `DUP.RSC`, `MINES.PRG`,
-`MINES.RSC`, `QED.PRG`, `QED.RSC`, `QED.TXT`, `QEDLGPL.TXT`,
-`QEDAPACH.TXT` into `\APPS\`.
+`MINES.RSC`, `FUJINET.PRG`, `FUJINET.RSC`, `QED.PRG`, `QED.RSC`,
+`QED.TXT`, `QEDLGPL.TXT`, `QEDAPACH.TXT` into `\APPS\`.
 
 If what you have is a **loader that reads FAT** -- a SIDE3, an AVGCART
 -- or an SDrive-MAX, a FujiNet or a real drive, then a floppy is what
@@ -232,6 +232,8 @@ whatever name it is given:
 | `DUP.RSC` | its menu, and every line it prints |
 | `MINES.PRG` | a mine game: clear the field without opening a mine.  A click opens a square; the right button, or Shift and a click, flags one.  Three sizes, in colour on the VBXE |
 | `MINES.RSC` | its menus, alerts and words |
+| `FUJINET.PRG` | the FujiNet on the serial bus: browses its hosts' folders, puts a disk image in a drive (D2: to D8:) and takes it out, and edits its host list and its Wi-Fi network |
+| `FUJINET.RSC` | its menus, dialogs, alerts and words |
 | `CLOCK.ACC` | THE SAME CLOCK AS A DESK ACCESSORY.  Put it beside GEM.COM, with CLOCK.RSC, and it appears in the Desk menu: the AES loads it once at start-up and it stays there, ticking, through every program the desktop runs. An accessory goes in the system's own directory, never in \APPS\ -- it is not something the desktop launches |
 | `CONTROL.ACC` | THE CONTROL PANEL, a desk accessory: a window listing the extensions below by their icons -- double-click one to open it -- with the time and the date along its top, beside whatever else is on the screen.  Beside GEM.COM with CPANEL.RSC |
 | `CPANEL.RSC` | its window and the words it says |
@@ -359,6 +361,17 @@ its line ends kept (`docs/edit.md`).  **QED**, a GEM text editor ported
 from the ST, is on the card
 and on its own disk (`gem-qed.atr`): it opens, edits and saves text,
 cuts and pastes, finds, and quits back to the desktop.
+
+**FUJINET**, in `\APPS\` (and on the 6502 floppy as `FUJINET.G6A`),
+is for a **FujiNet** on the serial bus.  Its window lists the FujiNet's
+hosts; open one to walk its folders, and open a disk image to put it in
+a drive -- D2: to D8:, read only or read-write.  D1:, which the system
+came from, is never changed, nor a drive the system already has another
+device on; a drive with a file open on it is refused until the file is
+closed.  View > Drives shows what is in each drive, and Eject takes a
+disk out.  Options > Hosts edits the host list, and Options > Wi-Fi
+shows the network and joins another: the password is sent once and
+kept nowhere.  The FujiNet remembers what is mounted itself.
 
 Translations are read from `LANG.RSC` and an alphabet from a `.FNT`
 beside it, so what the system says is on the disk rather than in the

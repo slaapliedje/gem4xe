@@ -261,7 +261,11 @@ def system():
     # about a minute to hand over at the 1.79 MHz a cartridge is read at,
     # and whose five files would not fit src/cartd.s's directory beside
     # the system's.  It is on the card, its own image and the release.
-    qed = {n.split(">")[1] for _p, n in mkcf.QED}
+    # ...and less FUJINET (docs/fujinet-plan.md, step 7): with its two
+    # files the directory would be 34, and src/cartd.s keeps 32 -- its
+    # seen-bits are four bytes of page 6, which has no fifth.  It is on
+    # the applications floppy and the card.
+    qed = {n.split(">")[1] for _p, n in mkcf.QED} | {"FUJINET.PRG", "FUJINET.RSC"}
     return [(name, os.path.join(BUILD, src)) for src, name in mkdist.SYSTEM
             if name not in qed]
 

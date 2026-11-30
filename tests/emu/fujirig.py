@@ -20,6 +20,9 @@ mounted read-write can be written to.
                  fujinet-bridge
     NETSIO_DEV   Altirra's netsio.atdevice
 
+A gate with a rig runs at the Atari's own speed even in a warp suite:
+the FujiNet answers in real time (__enter__).
+
 The hub has fixed ports (UDP 9997, TCP 9996), so one rig runs at a time;
 a hub already running is refused rather than shared.  FujiNet-PC exits
 with 75 when it wants restarting (its own run-fujinet loops), so it is
@@ -110,6 +113,12 @@ class FujiRig:
                 time.sleep(0.2)
 
     def __enter__(self):
+        # NOT IN WARP: the FujiNet and the hub answer in real time, and an
+        # Atari running unthrottled (a warp suite, GEM4XE_WARP=1) waits out
+        # its SIO timeouts before the answer comes -- the 6502's first
+        # frame got none, "No FujiNet answered".  The launcher reads this
+        # when it starts the emulator, after the rig is up.
+        os.environ["GEM4XE_WARP"] = "0"
         for f, what in ((BIN, "FujiNet-PC"), (os.path.join(HUB, "netsiohub"), "netsiohub"),
                         (NETSIO, "netsio.atdevice"), (self.src, "the fixture folder")):
             if not os.path.exists(f):

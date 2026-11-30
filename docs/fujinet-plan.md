@@ -272,6 +272,15 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
    - Gates: `test-fuji` on the 65C816 and `test-fuji6` on the 6502,
      both in `make test`.
    - A section in the guide, and a row in docs/gates.md.
+   - **Built 2026-11-30**: FUJINET.PRG and .RSC in `\APPS\` on the
+     applications floppy and the card (mkcf's APPS, mkdist's list, the
+     Makefile's APP_DEPS), FUJINET.G6A and FUJINET.RSC in the 6502
+     floppy's root (mkfloppy's G6502).  `test-dsio`, `test-fuji` and
+     `test-fuji6` are in `make test`, each starting its own FujiNet-PC
+     and hub (`tests/emu/fujirig.py`; `FUJINET_BIN`, `NETSIO_HUB` and
+     `NETSIO_DEV` say where they are on another machine).  The guide
+     has a FUJINET paragraph (tools/dist/README.md) and its files in
+     the table; docs/gates.md has the three rows.
 
 ## Open questions
 
