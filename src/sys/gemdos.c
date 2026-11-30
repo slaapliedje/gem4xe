@@ -1784,6 +1784,26 @@ static LONG gd_drwsec(WORD drv, WORD rw, uint16_t sector, uint16_t count,
     return e;
 }
 
+/* Is a file open on drive `unit` (1 D1:)?  Any IOCB open on a D:
+ * handler with that unit -- every DOS lays its IOCBs out the OS's way,
+ * ICHID the handler's place in HATABS -- or a file the engine has open
+ * there (sdcio.c), which never reaches the OS's IOCBs. */
+static WORD gd_dbusy(uint8_t unit)
+{
+    volatile IOCB *io = CIO_IOCB;
+    uint8_t i, h;
+
+    if (sdc_busy(unit))
+        return TRUE;
+    for (i = 0; i < CIO_IOCBS; i++) {
+        h = io[i].ichid;
+        if (h != 0xFF && io[i].icdno == unit
+            && *(volatile uint8_t *)(0x031A + h) == 'D')
+            return TRUE;
+    }
+    return FALSE;
+}
+
 /* Dsio: one SIO frame to the FujiNet, for a program that browses its
  * hosts and mounts its disks (docs/fujinet-plan.md).  Through the kernel's
  * SIO call, which keeps the mouse's sampler quiet across it (cio.c), and
@@ -1791,13 +1811,22 @@ static LONG gd_drwsec(WORD drv, WORD rw, uint16_t sector, uint16_t count,
  * $70: a program must not reach D1:-D8: around G4DOS, which keeps what it
  * read of their disks, and nothing else has asked for one yet.  0, or
  * EDRVNR (nobody answered), EUNCMD (it NAKed the command) or ERROR (it
- * answered with an error: a folder that is not there, say). */
+ * answered with an error: a folder that is not there, say).
+ *
+ * A DISK CHANGED UNDER A RUNNING SYSTEM (the plan, step 6): the three
+ * commands that put a disk in a drive or take it out are refused,
+ * EACCDN, while a file is open on that drive -- its DOS would go on
+ * reading and writing the other disk -- and after a mount or an eject the
+ * engine forgets what it had of that unit, so the next look reads the
+ * new disk.  Its own recheck reads sector 1 and would see a different
+ * disk, but not one laid out the same. */
 static LONG gd_dsio(WORD dev, WORD cmd, uint16_t aux, WORD dir, uint16_t len,
                     uint32_t buf)
 {
     uint8_t *b = 0;
     uint16_t mark;
-    uint8_t st;
+    uint8_t st, unit = (uint8_t)((aux & 0xFF) + 1);
+    WORD disk = cmd == GD_DS_SETPATH || cmd == GD_DS_MOUNT || cmd == GD_DS_EJECT;
 
     if (dev != GD_DS_FUJI)
         return GD_EINVFN;
@@ -1806,6 +1835,8 @@ static LONG gd_dsio(WORD dev, WORD cmd, uint16_t aux, WORD dir, uint16_t len,
         return GD_EBADRQ;
     if (dir == GD_DS_NONE)
         len = 0;
+    if (disk && unit <= 8 && gd_dbusy(unit))
+        return GD_EACCDN;
     mark = pool_mark();
     if (len) {
         b = (uint8_t *)pool_alloc(len, 2);
@@ -1818,6 +1849,8 @@ static LONG gd_dsio(WORD dev, WORD cmd, uint16_t aux, WORD dir, uint16_t len,
     if (st == SIO_OK && dir == GD_DS_READ)
         far_put(buf, b, len);
     pool_release(mark);
+    if (st == SIO_OK && disk && cmd != GD_DS_SETPATH && unit <= 8)
+        sdc_forget(unit);
     if (st == SIO_OK)
         return 0;
     if (st == 138)

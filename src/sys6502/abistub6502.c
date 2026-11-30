@@ -233,4 +233,5 @@ uint8_t _exit_dosvec;
  * folder cache, which there is none of */
 void    sdc_init(void) { }
 void    sdc_forget(uint8_t drv) { (void)drv; }
+uint8_t sdc_busy(uint8_t drv)   { (void)drv; return 0; }
 uint8_t sdc_move(const char *from, const char *to) { (void)from; (void)to; refused(); return CIO_E_NODEV; }

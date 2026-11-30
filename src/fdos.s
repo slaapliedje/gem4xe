@@ -584,18 +584,21 @@ fd_rootdir:   jsr     fd_outer
 
 ;;; ---------------------------------------------------------------------------
 ;;; fd_super -- unit fd_unit's sector 1: its root and its sector size, kept
-;;; per unit.  Read at every OPEN, because a disk may have been changed.
+;;; per unit.  Read at every OPEN, because a disk may have been changed --
+;;; and both read buffers forgotten then, the map page as well as the data
+;;; (a FujiNet mount, or a floppy swapped, puts a disk whose root map is at
+;;; the same sector in the drive).
 ;;; Carry set, Y the status, if it cannot be read or is not SDFS.
 ;;; ---------------------------------------------------------------------------
 fd_super:     lda     #1
               sta     ZP_T
-              lda     #0
-              sta     ZP_T+1
               lda     #.byte0 fd_dbuf
               sta     ZP_P
               lda     #.byte1 fd_dbuf
               sta     ZP_P+1
-              jsr     fd_dforget
+              jsr     fd_dforget      ; A is 0 after it
+              sta     ZP_T+1
+              sta     fd_mtag         ; unit 0: the map buffer names nothing
               lda     #0x80
               jsr     fd_sio
               bcs     90$

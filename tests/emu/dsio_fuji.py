@@ -25,10 +25,18 @@ What is checked, all through Dsio:
     the rig mounts nothing, so all eight empty (host $FF).
   - The refusals: device $31 (a disk: never around G4DOS) EINVFN; 513
     bytes, a read of 0 bytes, a direction of 3 EBADRQ.
+  - A DISK CHANGED UNDER GEMDOS (the plan, step 6): two SDFS images
+    made alike -- the same size, root and bitmap, so the engine's own
+    look at sector 1 takes them for one disk -- but for where the root
+    directory's second sector is.  SWAPA.ATR mounted in D3: and listed
+    through Fsfirst; with a file open on D3:, Set device full path,
+    Mount image and Unmount image all EACCDN, while an eject of D5:,
+    where nothing is open, goes through; the file closed, SWAPB.ATR mounted and D3: listed
+    again: B's names, none of A's (the mount made the engine forget
+    D3:, gd_dsio); then ejected.
 
-With no hub every frame times out (EDRVNR): the gate FAILS then, it does
-not skip.  It is not in `make test` until the gates start the rig
-themselves.
+The rig is started here (tests/emu/fujirig.py), on a copy of the
+fixture folder with the two images added.
 """
 import os
 import struct
@@ -44,21 +52,23 @@ from m12_file import Runner                 # noqa: E402
 import m15_gdos as m15                      # noqa: E402
 from m15_gdos import Gdos, W, L, BUF        # noqa: E402
 from m62_drive import boot                  # noqa: E402
+from fujirig import FujiRig                 # noqa: E402
+import atr                                  # noqa: E402
 
 m15.FN.update(Dsio=0x1FB)
-ERROR, EDRVNR, EBADRQ, EINVFN = -1, -2, -5, -32
+ERROR, EDRVNR, EBADRQ, EINVFN, EACCDN = -1, -2, -5, -32, -36
 DS_NONE, DS_READ, DS_WRITE = 0, 1, 2
 FUJI = 0x70
 F_READ_DEVS = 0xF2
 F_READ_HOSTS, F_MOUNT_HOST, F_OPEN_DIR, F_READ_ENTRY, F_CLOSE_DIR = 0xF4, 0xF9, 0xF7, 0xF6, 0xF5
+F_SET_PATH, F_MOUNT, F_EJECT = 0xE2, 0xF8, 0xE9
+NSWAP = 14
 ENTRY_LEN = 64
 EXTRA = 0x80                                # AUX2: the 13 bytes of details first
 
 G4DISK = os.path.abspath(os.path.join(ROOT, "build", "m15g-boot.atr"))
-SD = os.path.expanduser(os.environ.get("FUJINET_SD", "~/dev/fujinet-run/SD"))
-NETSIO = os.environ.get("NETSIO_DEV", "/run/media/jfergus/Stuff/claude-scratch/gem4xe/"
-                        "fujinet/fujinet-emulator-bridge/altirra-custom-device/netsio.atdevice")
 FOLDER = "GAMES"
+SD = None                                   # the rig's copy, once it is up
 
 
 def expected():
@@ -70,7 +80,29 @@ def expected():
     return out
 
 
+def swap_disk(path, prefix, size):
+    """An SDFS image of NSWAP files: small ones leave the root directory's
+    second sector at one place, large ones at another (fdos_swap.py)."""
+    img = atr.ATRImage(256, 720)
+    fs = atr.Sdfs.format(img, "SWAP")
+    for i in range(NSWAP):
+        fs.add_file(f"{prefix}FILE{i:02d}.DAT", bytes([i]) * size)
+    img.save(path)
+    return fs
+
+
 def main():
+    global SD
+    with FujiRig() as rig:
+        SD = rig.sd
+        fa = swap_disk(os.path.join(SD, "SWAPA.ATR"), "A", 100)
+        fb = swap_disk(os.path.join(SD, "SWAPB.ATR"), "B", 3000)
+        print(f"  (the swap images: root {fa.root_map}/{fb.root_map}, its sectors "
+              f"{fa._data_sectors(fa.root_map)[:2]} and {fb._data_sectors(fb.root_map)[:2]})")
+        return run(rig)
+
+
+def run(rig):
     syms = symfile.load(SYMS)
     fails = []
 
@@ -82,7 +114,7 @@ def main():
 
     print("gem4xe-dsio: a program's SIO frames to a FujiNet")
     emu = launch(tag="dsio", memsize="1088K",
-                 extra_args=["--disk", G4DISK, "--adddevice", f"custom,path={NETSIO}"])
+                 extra_args=["--disk", G4DISK] + rig.altirra_args())
     b = emu.bridge
     try:
         if boot(b) is None:
@@ -163,6 +195,37 @@ def main():
         check(dsio(F_READ_HOSTS, 0, DS_READ, 513) == EBADRQ, "513 bytes refused: EBADRQ")
         check(dsio(F_READ_HOSTS, 0, DS_READ, 0) == EBADRQ, "a read of nothing refused: EBADRQ")
         check(dsio(F_READ_HOSTS, 0, 3, 256) == EBADRQ, "direction 3 refused: EBADRQ")
+
+        # -- a disk changed under GEMDOS (step 6) ------------------------------
+        D3 = 2                                  # AUX1: the drive from 0
+        g.call("Fsetdta", L(r.sc + m15.DTA))
+
+        def put(name):
+            r.stage(BUF, name.encode().ljust(256, b"\0"))
+            return dsio(F_SET_PATH, D3 | ((0 << 4 | 1) << 8), DS_WRITE, 256)
+
+        def listed():
+            got, _ = g.listing("C:\\*.*", 0)
+            return sorted(n.split(".")[0] for n in got)
+
+        check(dsio(F_MOUNT_HOST, 0, DS_NONE, 0) == 0, "Mount host 1 again")
+        check(put("/SWAPA.ATR") == 0 and dsio(F_MOUNT, D3 | (1 << 8), DS_NONE, 0) == 0,
+              "SWAPA.ATR mounted in D3:")
+        a = listed()
+        check(a == [f"AFILE{i:02d}" for i in range(NSWAP)], f"D3: lists A's {NSWAP} files: {a}")
+        h, _ = g.call("Fopen", L(g.string("C:\\AFILE00.DAT")), W(0))
+        check(h >= 0, f"a file opened on D3: ({h})")
+        check(put("/SWAPB.ATR") == EACCDN, "with it open: Set device full path EACCDN")
+        check(dsio(F_MOUNT, D3 | (1 << 8), DS_NONE, 0) == EACCDN, "...Mount image EACCDN")
+        check(dsio(F_EJECT, D3, DS_NONE, 0) == EACCDN, "...Unmount image EACCDN")
+        check(dsio(F_EJECT, 4, DS_NONE, 0) == 0, "...but Unmount image of D5:, empty, goes through")
+        g.call("Fclose", W(h))
+        check(put("/SWAPB.ATR") == 0 and dsio(F_MOUNT, D3 | (1 << 8), DS_NONE, 0) == 0,
+              "the file closed: SWAPB.ATR mounted in D3:")
+        bl = listed()
+        check(bl == [f"BFILE{i:02d}" for i in range(NSWAP)],
+              f"D3: lists B's {NSWAP} files, none of A's: {bl}")
+        check(dsio(F_EJECT, D3, DS_NONE, 0) == 0, "D3: ejected")
     finally:
         emu.stop()
     print(f"gem4xe-dsio: {'PASS' if not fails else 'FAIL'} -- Dsio to the FujiNet, "

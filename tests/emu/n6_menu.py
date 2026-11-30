@@ -269,8 +269,17 @@ def main(argv):
                         break
                     last = now
                 move(at["PARK"])        # off it: the menu stays down
-                b.frames(50)
-                shotz.append(region("SCREEN", f"0-{name}-{on}-{len(shotz)}"))
+                # ...and the screen still before the look: the pointer
+                # once stood on the title still after a fixed 50 frames,
+                # in a loaded suite (138 pixels, the arrow)
+                shot, prev = None, None
+                for _ in range(40):
+                    b.frames(25)
+                    shot = region("SCREEN", f"0-{name}-{on}-{len(shotz)}")
+                    if shot == prev:
+                        break
+                    prev = shot
+                shotz.append(shot)
                 gained.append(w16(hits) - h0)
                 click()
                 b.frames(150)
@@ -321,8 +330,14 @@ def main(argv):
                             break
                         last = now
                     move(at["PARK"])
-                    b.frames(50)
-                    shotz.append(region("SCREEN", f"0-{name}-noise{on}"))
+                    shot, prev = None, None
+                    for _ in range(40):         # still, as above
+                        b.frames(25)
+                        shot = region("SCREEN", f"0-{name}-noise{on}")
+                        if shot == prev:
+                            break
+                        prev = shot
+                    shotz.append(shot)
                     gained.append(w16(hits) - h0)
                     click()
                     b.frames(150)

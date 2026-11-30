@@ -643,6 +643,7 @@ static void mount(uint16_t i)
     WORD x, y, w, h, b, d, pick = -1, mode;
     uint16_t k, n;
     uint32_t v;
+    LONG r;
 
     if (ent_flags(i) & ENT_CUT) {
         alert(ST_LONG, 0, 0);
@@ -702,7 +703,13 @@ static void mount(uint16_t i)
     frame_path(path);
     path[k] = 0;
     graf_mouse(BUSYBEE, 0);
-    if (fn_set_dev_path(d, host, mode, pbuf) != 0 || fn_mount_image(d, mode) != 0) {
+    r = fn_set_dev_path(d, host, mode, pbuf);
+    if (r == EACCDN) {                  /* a file open there: nothing changed */
+        graf_mouse(ARROW, 0);
+        alert(ST_BUSY, v, 0);
+        return;
+    }
+    if (r != 0 || fn_mount_image(d, mode) != 0) {
         /* The slot was set before the mount failed: empty it again. */
         frame_path("");
         fn_set_dev_path(d, host, mode, pbuf);
@@ -719,6 +726,7 @@ static void mount(uint16_t i)
 static void eject(WORD d)
 {
     uint32_t v = (uint32_t)(d + 1);
+    LONG r;
 
     if (d < 0 || dev_empty(d))
         return;
@@ -729,10 +737,12 @@ static void eject(WORD d)
     if (alert(ST_EJECT, v, 0) != 1)
         return;
     graf_mouse(BUSYBEE, 0);
-    if (fn_unmount_image(d) != 0) {
-        fn_present();
+    r = fn_unmount_image(d);
+    if (r != 0) {
+        if (r != EACCDN)
+            fn_present();
         graf_mouse(ARROW, 0);
-        alert(ST_NOEJECT, v, 0);
+        alert(r == EACCDN ? ST_BUSY : ST_NOEJECT, v, 0);
     }
     read_devs();
     graf_mouse(ARROW, 0);

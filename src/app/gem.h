@@ -1597,7 +1597,11 @@ LONG Drwsec(WORD drive, WORD rw, UWORD sector, UWORD count, UWORD secsize,
  * send `len` bytes into `buf`, DS_WRITE sends it `len` bytes from `buf`;
  * at most DS_MAX.  0, or EDRVNR (nobody answered: no FujiNet), EUNCMD (it
  * refused the command), ERROR (it answered with an error), EBADRQ, or
- * EINVFN for any other device.  EINVFN on 0.19 and earlier. */
+ * EINVFN for any other device.  EINVFN on 0.19 and earlier.
+ * The FujiNet's Set device full path ($E2), Mount image ($F8) and
+ * Unmount image ($E9), which change the disk in drive AUX1 + 1, answer
+ * EACCDN while a file is open on that drive; after a mount or an eject
+ * the system forgets what it had read of the drive. */
 #define DS_NONE     0
 #define DS_READ     1
 #define DS_WRITE    2

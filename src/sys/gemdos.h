@@ -310,6 +310,12 @@ extern uint16_t gd_termres;
 #define GD_DS_MAX    512            /* the most one frame carries here: the
                                      * FujiNet's device slots are 304 */
 #define GD_DS_FUJI   0x70           /* the one device Dsio serves */
+/* ...and its three commands that change the disk in a drive, AUX1 the
+ * drive from 0: refused while a file is open there, the engine's sectors
+ * of it forgotten after (gd_dsio). */
+#define GD_DS_SETPATH 0xE2          /* Set device full path */
+#define GD_DS_MOUNT  0xF8           /* Mount image */
+#define GD_DS_EJECT  0xE9           /* Unmount image */
 #define GD_DG_LEN    20             /* what Dgeom writes */
 #define GD_DG_FLOPPY 0x0001         /* a disk drive Dformat will format */
 #define GD_DG_PERCOM 0x0002         /* it takes a geometry: every density */

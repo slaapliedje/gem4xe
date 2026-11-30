@@ -295,6 +295,7 @@ STRINGS = [
     ("ST_WJOIN", "[1][The FujiNet is joining|@.][ OK ]"),
     ("ST_WNOJOIN", "[3][The FujiNet could not|join @.][ OK ]"),
     ("ST_WNONE", "[1][Pick a network first.][ OK ]"),
+    ("ST_BUSY", "[1][A file is open on D#:.|Close it, then try again.][ OK ]"),
 ]
 
 

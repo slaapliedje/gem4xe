@@ -101,6 +101,20 @@ static uint16_t g4_call(uint8_t mode)
     return p;
 }
 
+/* Has the engine a file or a listing open on `unit`?  Its IOCBs never
+ * reach the OS's, so gd_dsio asks here as well as there. */
+uint8_t sdc_busy(uint8_t unit)
+{
+    uint8_t i;
+
+    if (!sc)
+        return 0;
+    for (i = 0; i < CIO_IOCBS; i++)
+        if (sc->io[i].kind && sc->io[i].unit == unit)
+            return 1;
+    return 0;
+}
+
 void sdc_forget(uint8_t unit)
 {
     if (!sc || unit < 1 || unit > SD_UNITS)

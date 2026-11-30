@@ -83,7 +83,9 @@
 #define FN_WIFI_UP      3
 
 /* Each answers Dsio's: 0, EDRVNR (no answer), EUNCMD, ERROR, or EINVFN on
- * a system without Dsio.  A failed command that sends data can come back
+ * a system without Dsio -- and EACCDN from the three that change a
+ * drive's disk while a file is open on it (fn_set_dev_path, fn_mount_image,
+ * fn_unmount_image).  A failed command that sends data can come back
  * EDRVNR with the FujiNet there (the plan, step 2): fn_present tells. */
 LONG fn_present(void);                      /* 0 when a FujiNet answers */
 LONG fn_read_hosts(FA_PARAM(void) buf);          /* FN_HOSTS_LEN */

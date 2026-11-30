@@ -235,6 +235,37 @@ So step 2 adds one gem4xe GEMDOS call, numbered next after Drwsec:
      resources and the Control Panel from it.
    - A gate mounts an image into D2:, opens D2:'s window, and sees the
      new disk's files.
+   - **Built 2026-11-29**, differently from the above in two places:
+     - **No redraw message is needed.**  The desktop is not running
+       while FUJINET is: it ends when a program starts and lists its
+       windows again when it comes back.  What was needed was below it:
+       the caches of the disk that was in the drive.
+     - **In Dsio itself, for every program:** Set device full path,
+       Mount image and Unmount image answer EACCDN while a file is open
+       on that drive (an OS IOCB open on a D: handler for the unit, or a
+       file the kernel's SDFS layer has there, `sdc_busy`), and after a
+       mount or an eject the SDFS engine forgets the unit
+       (`sdc_forget`).  Its own look at sector 1 takes two disks of the
+       same size, root and bitmap for one, and would go on reading the
+       old directory: `test-dsio`, break-run, listed disk A's files
+       after disk B went in.
+     - **A G4DOS bug, older than FUJINET:** G4DOS read a disk's sector 1
+       at every open and forgot its data buffer then, but not its map
+       buffer, so after any disk change (a FujiNet mount, or a floppy
+       swapped) a directory whose map page was at the same sector was
+       read through the OLD disk's map.  Fixed in `fd_super` for one
+       byte (G4DOS has one left now): the map buffer's unit set to 0.
+       `make test-fdswap` (in `make test`) lists D3:, swaps the disk,
+       lists again; without the fix the second listing was the new
+       disk's first ten names of fourteen.
+     - D1: is refused as the system's drive (step 4).
+     - FUJINET answers a refused mount or eject with an alert that a
+       file is open there.
+     - **Mount and reboot is not built.**  gem4xe has no cold start
+       under GEM (DOS's `reboot` says "quit GEM first"), and one means
+       putting each kind of machine back first -- the Rapidus, PORTB or
+       Axlon banks, the VBXE -- which real hardware has to prove.  Its
+       own step, if wanted.
 7. **Ship it.**
    - The program goes on the applications floppy and on the 6502
      floppy.
