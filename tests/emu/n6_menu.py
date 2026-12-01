@@ -109,6 +109,7 @@ def main(argv):
                  extra_args=["--disk", DISK])
     b = emu.bridge
     ptr = sym("ptr_state")
+    seen = sym("ptr_seen")
 
     def w16(a):
         return b.peek(a) | (b.peek(a + 1) << 8)
@@ -150,6 +151,15 @@ def main(argv):
         # over View's title, so View dropped where File was looked for
         b.memload(ptr, bytes([xy[0] & 0xFF, xy[0] >> 8, xy[1] & 0xFF, xy[1] >> 8]))
         b.frames(40)
+        # ...and the system has TAKEN it: ptr_seen is where the arrow is
+        # drawn (src/vdi/vdi.c), copied from ptr_state by the input loop.
+        # A busy system took it late, the screen was still for two looks
+        # with the arrow on the title, and a drop-down compared with one
+        # whose arrow had gone differed by the arrow (91 pixels)
+        for _ in range(100):
+            if (b.peek16(seen), b.peek16(seen + 2)) == (xy[0], xy[1]):
+                break
+            b.frames(5)
 
     def click():                        # the ST mouse's button: port 2's trigger
         b.joy(1, "centre", True)

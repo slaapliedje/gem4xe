@@ -139,9 +139,17 @@ def main():
         return last
 
     def move(xy):
-        poke16(ptr, xy[0])
-        poke16(ptr + 2, xy[1])
-        b.frames(6)
+        # x and y in ONE command, and polled until the AES has them: a
+        # fixed 6 frames once read (190, 150) for (200, 150) in a suite --
+        # the trak-ball's last counts, consumed after the harness wrote,
+        # moved x again.  Written again if they did.
+        for k in range(100):
+            if k % 20 == 0:
+                b.memload(ptr, bytes([xy[0] & 0xFF, (xy[0] >> 8) & 0xFF,
+                                      xy[1] & 0xFF, (xy[1] >> 8) & 0xFF]))
+            b.frames(6)
+            if here() == tuple(xy):
+                break
 
     def button(v, n):
         poke16(ptr + 4, v)
