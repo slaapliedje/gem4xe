@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkxex                                            # noqa: E402
 import mkcf                                     # noqa: E402
 import mkdist                                           # noqa: E402
+import atr                                              # noqa: E402
 
 BUILD = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build"))
@@ -270,6 +271,78 @@ def system():
             if name not in qed]
 
 
+# THE 6502 CARTRIDGE (src/cart6.s, docs/cart6502-plan.md): a ROM disk.
+# The boot bank holds the bootstrap ($A000), G4DOS.SYS with its SIO call
+# pointed at the cartridge's drive ($A400), and the RAM image the bootstrap
+# copies to $0400-$05FF ($B800); banks 0-126 hold a G4DOS disk image,
+# sector s at bank s/32, page s%32 (slot 0 unused).
+G6_DOS_AT = 0x0400              # $A400 in the window
+G6_DOS_ROOM = 0x1400            # to $B7FF: src/cart6.s copies 20 pages
+G6_RAM_AT = 0x1800              # $B800: the RAM image
+G6_RAM_ORG, G6_RAM_LEN = 0x0400, 0x0200   # ...and where it runs
+G6_MAX_SECTOR = BOOT_BANK * 32 - 1        # 4,063
+SIOV = 0xE459
+
+
+def g6502(elf, fdos_elf, atr_path, root):
+    """The 6502 cartridge's ROM, from its bootstrap, G4DOS and a disk."""
+    import mkfloppy
+    segs, syms = mkxex.read_elf(elf)
+    for k in ("cart6_run", "cd6_sio", "cd6_sig"):
+        if k not in syms:
+            raise SystemExit(f"{elf}: no {k} -- is it still .public?")
+    boot = bytearray([ERASED]) * BANK
+    ram = bytearray(G6_RAM_LEN)
+    for addr, data in segs:
+        if WINDOW <= addr and addr + len(data) <= WINDOW + G6_DOS_AT:
+            boot[addr - WINDOW:addr - WINDOW + len(data)] = data
+        elif addr == WINDOW + BANK - 6 and len(data) == 6:
+            boot[BANK - 6:] = data
+        elif G6_RAM_ORG <= addr and addr + len(data) <= G6_RAM_ORG + G6_RAM_LEN:
+            ram[addr - G6_RAM_ORG:addr - G6_RAM_ORG + len(data)] = data
+        else:
+            raise SystemExit(f"{elf}: a segment at ${addr:04X}+{len(data)} is "
+                             f"neither the bootstrap, the header nor the RAM image")
+    if boot[BANK - 4] != 0:
+        raise SystemExit(f"{elf}: $BFFC is not 0 -- the OS will not see a cartridge")
+    if syms["cd6_sig"] != G6_RAM_ORG or syms["cd6_sio"] != G6_RAM_ORG + 3:
+        raise SystemExit(f"{elf}: cd6_sig/cd6_sio not at $0400/$0403, where "
+                         f"src/sys6502/bank6502.s looks")
+    boot[G6_RAM_AT:G6_RAM_AT + G6_RAM_LEN] = ram
+
+    # G4DOS, its one SIO call sent to the cartridge's drive
+    _b1, _b23, dos = mkfloppy.fdos_parts(root)
+    _s, fsyms = mkxex.read_elf(fdos_elf)
+    at = fsyms["fd_siojsr"] - mkfloppy.Sdfs.FDOS_AT
+    if dos[at:at + 3] != bytes([0x20, SIOV & 0xFF, SIOV >> 8]):
+        raise SystemExit(f"{fdos_elf}: fd_siojsr is not a JSR SIOV")
+    if len(dos) > G6_DOS_ROOM:
+        raise SystemExit(f"G4DOS.SYS is {len(dos)} bytes, and the boot bank "
+                         f"has {G6_DOS_ROOM} for it")
+    pdos = bytearray(dos)
+    pdos[at + 1:at + 3] = bytes([syms["cd6_sio"] & 0xFF, syms["cd6_sio"] >> 8])
+    boot[G6_DOS_AT:G6_DOS_AT + len(pdos)] = pdos
+
+    # the disk, sector for sector -- and its G4DOS the one carried here
+    img = atr.ATRImage.load(atr_path)
+    if img.sector_size != 256:
+        raise SystemExit(f"{atr_path}: {img.sector_size}-byte sectors; the "
+                         f"cartridge's drive is a 256-byte G4DOS disk")
+    if img.sector_count > G6_MAX_SECTOR:
+        raise SystemExit(f"{atr_path}: {img.sector_count} sectors, and the "
+                         f"cartridge holds {G6_MAX_SECTOR}")
+    fs = atr.Sdfs(img)
+    if fs.read(atr.Sdfs.FDOS_NAME) != bytes(dos):
+        raise SystemExit(f"{atr_path}: its {atr.Sdfs.FDOS_NAME} is not this "
+                         f"build's G4DOS")
+    rom = bytearray([ERASED]) * (BANK * BANKS)
+    for n in range(1, img.sector_count + 1):
+        d = img.read_sector(n)
+        rom[n * 256:n * 256 + len(d)] = d
+    rom[BOOT_BANK * BANK:] = boot
+    return bytes(rom), img.sector_count
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -294,7 +367,22 @@ def main(argv):
     ap.add_argument("--sources", action="store_true",
                     help="print what --system would read, for a Makefile, and "
                          "stop")
+    ap.add_argument("--g6502", metavar="DISK.ATR",
+                    help="the 6502 cartridge (src/cart6.s): this G4DOS disk "
+                         "as its D1:, ELF the 6502 bootstrap")
+    ap.add_argument("--fdos", metavar="FDOS.ELF",
+                    help="with --g6502: G4DOS's link, for fd_siojsr")
     a = ap.parse_args(argv[1:])
+
+    if a.g6502:
+        root = os.path.dirname(BUILD)
+        rom, n = g6502(a.elf, a.fdos or os.path.join(BUILD, "fdos.elf"),
+                       a.g6502, root)
+        with open(a.out, "wb") as f:
+            f.write(car(rom))
+        print(f"{a.out}: AtariMax 1 MB (type {CART_TYPE_MAXFLASH_1M}), the "
+              f"6502's: D1: a {n}-sector G4DOS disk ({a.g6502})")
+        return 0
 
     boot = bank_from_elf(a.elf)
 

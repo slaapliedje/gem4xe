@@ -24,6 +24,7 @@
               .rtmodel cpu, "*"
 
               .public cio_call, dsk_call, cio_bank
+              .extern sio_go                  ; src/sys6502/bank6502.s
               .public b6sw_cio            ; bank switches: bank6502.s's patch
               .extern _Zp, b6_cur, b6_portb, b6_kind
 
@@ -54,7 +55,7 @@ cio_call:     lda     zp:_Zp+0        ; 1..7
               jmp     back
 
 dsk_call:     jsr     rom_in
-              jsr     SIOV
+              jsr     sio_go
 back:         sty     zp:_Zp+0
               lda     #0
               sta     zp:_Zp+1
@@ -64,6 +65,8 @@ b6sw_cio:        lda     b6_portb,x
               lda     cio_pb          ; PORTB as it was: the ROM out again
               sta     PORTB           ; where it was out (on an Axlon the
               rts                     ; patched store above called ax_sw)
+;;; SIO through sio_go (src/sys6502/bank6502.s), which the load points at
+;;; the 6502 cartridge's drive when one is there (src/cart6.s).
 ;;; the OS ROM in for the call: on a PORTB machine the system runs with it
 ;;; out (step 5c-1, src/sys6502/gate6502.s)
 rom_in:       lda     PORTB

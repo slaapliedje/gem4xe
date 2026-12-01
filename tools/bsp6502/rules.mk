@@ -784,3 +784,22 @@ test-i6: build/i6-boot.atr
 	python3 tests/emu/i6_irq.py
 
 .PHONY: test-i6
+
+# THE 6502 CARTRIDGE (docs/cart6502-plan.md): src/cart6.s's boot bank,
+# linked at $A000 with its RAM image at $0400 (src/cart6.scm), packed by
+# tools/mkcar.py --g6502 around the ROM disk.
+$(B6)/cart6.o: src/cart6.s
+	@mkdir -p $(dir $@)
+	$(AS6) --core 6502 $< -o $@
+$(B6)/cart6.elf: $(B6)/cart6.o src/cart6.scm
+	$(LN6) src/cart6.scm $< -o $@ --list-file $(B6)/cart6.map \
+	    --memories-expression "(cart6-layout)"
+
+# ...and the cartridge: build/gem6502.atr as its ROM disk, G4DOS in its
+# boot bank (tools/mkcar.py --g6502)
+build/gem4xe-6502.car: $(B6)/cart6.elf build/gem6502.atr build/fdos.elf tools/mkcar.py
+	python3 tools/mkcar.py $(B6)/cart6.elf $@ --g6502 build/gem6502.atr
+# booted with nothing poked, as test-g6 boots the floppy
+test-cart6: build/gem4xe-6502.car
+	python3 tests/emu/cart6.py
+.PHONY: test-cart6

@@ -31,6 +31,7 @@ ALLOWED = {
     ("src/sys/cio.s", "cio_back"): "emulation mode, after the OS call",
     ("src/shell/shstart.s", "__program_start"): "emulation mode, before the XCE",
     ("src/shell/shstart.s", "sh_call"): "emulation mode, after the OS call",
+    ("src/cart6.s", "cd6_sio"): "the 6502 cartridge: a stock 6502, no native mode",
 }
 
 # The 6502 build's own assembly (docs/6502.md): a 6502 has no native mode,

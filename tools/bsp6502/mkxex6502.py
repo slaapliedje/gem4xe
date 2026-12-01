@@ -47,7 +47,7 @@ where its header says and knows nothing of banks, so the file says it
 with INITAD, which the loader calls as soon as the segment that sets it
 is in (src/sys6502/bank6502.s):
 
-    $0400 + INITAD               BASIC off (PORTB bit 1, BASICF)
+    $8000 + INITAD               BASIC off (PORTB bit 1, BASICF)
     the resident segments
     INITAD b6_probe              which PORTB values are banks
     for each bank n:
@@ -96,9 +96,15 @@ INITAD, RUNAD = 0x02E2, 0x02E0
 # BASIC OFF before anything loads: the resident link has data at
 # $A000-$BFFF, which is BASIC's ROM on an XL/XE booted without OPTION.
 # PORTB bit 1 set takes it out, and BASICF ($03F8) non-zero keeps it out
-# across a warm start.  In the cassette buffer, which nothing loads into:
+# across a warm start.  At $8000, the start of the staging buffer and
+# gem4xe's own screen-to-be, which nothing loads into before it and which
+# is written over once it has run.  NOT the cassette buffer, $0400, any
+# more -- that is the 6502 cartridge's drive (src/cart6.s), and MyDOS's
+# code (its RESET re-install, which this stub used to run over) -- and
+# not page 5, which is A6's records.
+# Below $9C20, where the OS's screen is when BASIC was in at boot.
 #   LDA PORTB / ORA #2 / STA PORTB / LDA #1 / STA BASICF / RTS
-NOBASIC_AT = 0x0400
+NOBASIC_AT = 0x8000
 NOBASIC = bytes([0xAD, 0x01, 0xD3, 0x09, 0x02, 0x8D, 0x01, 0xD3,
                  0xA9, 0x01, 0x8D, 0xF8, 0x03, 0x60])
 NOBASIC_END = NOBASIC_AT + len(NOBASIC) - 1

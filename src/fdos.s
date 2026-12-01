@@ -51,6 +51,7 @@
               .rtmodel cpu, "*"
 
               .public fd_install, fd_boot, fd_dos, fd_exec, fd_top, fd_image_end
+              .public fd_siojsr               ; the 6502 cartridge patches it
 
 HATABS:       .equ    0x031a
 MEMLO:        .equ    0x02e7
@@ -268,7 +269,11 @@ fd_sioc:      stx     DSTATS
               sta     DAUX1
               lda     ZP_T+1
               sta     DAUX2
-              jsr     SIOV
+;;; Every sector G4DOS moves, and every one gem4xe moves through it
+;;; (src/sys/sdcio.c, fd_xsec), passes this JSR.  The 6502 cartridge's
+;;; copy of G4DOS has it pointed at the cartridge's own drive instead
+;;; (tools/mkcar.py, src/cart6.s): a label, so it costs no byte here.
+fd_siojsr:    jsr     SIOV
               ldy     DSTATS
               bmi     90$
               clc

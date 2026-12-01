@@ -37,7 +37,7 @@
               .public b6_probe, b6_sel, b6_main, b6_next, _bcall, b6_report
               .public b6_cur, b6_count, b6_portb, bc_t, b6_kind, b6_sites
               .public b6sw_call, b6sw_ret, b6sw_sel, b6sw_main
-              .public b6init_lo, b6init_hi, b6_stop
+              .public b6init_lo, b6init_hi, b6_stop, sio_go
               .public bc_a, _bcall_go, ax_sw
 
 PORTB:        .equ    0xd301
@@ -141,10 +141,20 @@ ax_sw:        php
               plp
               rts
 
+;;; SIO, through a JMP that b6_probe points at the 6502 cartridge's drive
+;;; when one booted us (src/cart6.s): src/sys6502/cio6502.s's dsk_call
+;;; calls it, and G4DOS's sectors take the same road (src/fdos.s,
+;;; fd_siojsr), so every frame for that drive is answered there.  Here,
+;;; not in cio6502.s, because every link has this file and not that one.
+              .section code
+sio_go:       jmp     0xe459          ; SIOV
+
 ;;; THE LOAD-TIME CODE -- the probe and the patch -- is in section b6init,
 ;;; which every link file puts in Low, below the window: a PORTB value tried
 ;;; may map ROM over $A000-$BFFF (the sentinel's check is for that), and
 ;;; code running there would vanish under it.
+CD6_SIG:      .equ    0x0400          ; src/cart6.s: the drive's mark
+CD6_SIO:      .equ    0x0403          ; ...and its SIO
               .section b6init, root
 ;;; ...and dead once main runs, so a call's scratch may have its bytes
 ;;; then: the bounds, for src/sys6502/abistub6502.c's pool (step 5b-4)
@@ -164,7 +174,25 @@ b6init_hi:    .word   .sectionEnd b6init
 ;;; earlier keeper overwritten means the earlier one is the duplicate --
 ;;; so the newest wins, which is why the candidates come safest LAST.
 ;;; ---------------------------------------------------------------------------
-b6_probe:     lda     PORTB
+b6_probe:
+;;; The 6502 cartridge's drive, if it booted us: 'C','D','6' at $0400 and
+;;; its SIO in front of the OS's at $0403 (src/cart6.s) -- three bytes, as
+;;; MyDOS keeps its own code in $0400-$047F.  Every frame then
+;;; goes there (src/sys6502/cio6502.s, sio_go), and it hands the others on.
+              lda     CD6_SIG
+              cmp     #'C'
+              bne     5$
+              lda     CD6_SIG+1
+              cmp     #'D'
+              bne     5$
+              lda     CD6_SIG+2
+              cmp     #'6'
+              bne     5$
+              lda     #.byte0 CD6_SIO
+              sta     sio_go+1
+              lda     #.byte1 CD6_SIO
+              sta     sio_go+2
+5$:           lda     PORTB
               ora     #0x10           ; main: CPU sees main RAM
               sta     b6_portb
               sta     pr_m
