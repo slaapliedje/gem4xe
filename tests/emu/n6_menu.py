@@ -155,11 +155,25 @@ def main(argv):
         # drawn (src/vdi/vdi.c), copied from ptr_state by the input loop.
         # A busy system took it late, the screen was still for two looks
         # with the arrow on the title, and a drop-down compared with one
-        # whose arrow had gone differed by the arrow (91 pixels)
-        for _ in range(100):
+        # whose arrow had gone differed by the arrow (91 pixels).
+        # ...and WRITTEN AGAIN if it was lost: the mouse's poll adds its
+        # counts to ptr_state.x and .y every pass, moved or not
+        # (src/vdi/pointer.c, poll_relative), so a write landing inside
+        # that add was overwritten by the old value -- x new, y old, the
+        # arrow on the title row at the park's x, and every look after
+        # it the same (warp suite, 3 runs in 4).  A real mouse never
+        # writes ptr_state; only the harness races it.
+        # A busy system polls late -- 200 frames once, under warp, with
+        # ptr_state right -- so the patience is long and the write again
+        # only every 100 frames.
+        for k in range(400):
             if (b.peek16(seen), b.peek16(seen + 2)) == (xy[0], xy[1]):
-                break
+                return
+            if k % 20 == 19:
+                b.memload(ptr, bytes([xy[0] & 0xFF, xy[0] >> 8, xy[1] & 0xFF, xy[1] >> 8]))
             b.frames(5)
+        raise RuntimeError(f"the pointer never reached {xy}: ptr_seen is "
+                           f"({b.peek16(seen)}, {b.peek16(seen + 2)})")
 
     def click():                        # the ST mouse's button: port 2's trigger
         b.joy(1, "centre", True)

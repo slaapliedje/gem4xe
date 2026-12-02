@@ -33,8 +33,18 @@
             (section (gate #x2000) veneer b6init code switch cdata data_init_table idata reset))
     (memory HiText (address (#xa000 . #xb4df)) (type rom)
             (section (hicdata #xa000) code switch cdata))
-    (memory HiRam (address (#xb4e0 . #xbfff)) (type ram)
-            (section b6keep data zdata heap))
+    ;; WHAT THE LOAD WRITES, BELOW THE OS'S SCREEN.  The program is
+    ;; loaded with the OS's GR.0 screen up, $BC20-$BFFF with its display
+    ;; list, and every byte the load puts there is shown: b6keep (the
+    ;; loader's PORTB table and b6_next, written by each segment) and
+    ;; data (loaded as it stands) landed at $BF66-$BFD2, a line of
+    ;; letters changing on the boot screen (a 600XL, 2026-12-01).  So
+    ;; they are a memory of their own at the foot; zdata, zeroed by the
+    ;; startup after the load, and the heap take the rest.
+    (memory HiKeep (address (#xb4e0 . #xb55f)) (type ram)
+            (section b6keep data))
+    (memory HiRam (address (#xb560 . #xbfff)) (type ram)
+            (section zdata heap))
     ;; page 5 and the top of page 4, $0480-$05FF: the OS's user area and
     ;; the FP package's buffer, which nothing here uses and MyDOS leaves
     ;; zero (its own code is in $0400-$047F).  The A6 gate's records
