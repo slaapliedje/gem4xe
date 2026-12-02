@@ -27,6 +27,11 @@ mount and every eject.
     host's folder has it -- name, folder or not, size;
   - GAMES/ opened with a double-click, DEMOS/ with Return, Backspace
     back up to GAMES/;
+  - the keys as an Atari sends them, arrows with CONTROL: going up
+    selects the folder left, the arrows move a line and with SHIFT a
+    page, a letter goes to the next name beginning with it, left goes
+    up and right goes in, and Esc reads the folder again -- a file put
+    on the host since is listed;
   - calc2.atr mounted from the Mount dialog, read only, in the drive
     it picks: the first the system does not already have (never D1:,
     the system's; not a drive in the system's drive map, which the
@@ -349,6 +354,76 @@ def run(rig, m):
         folder("GAMES/DEMOS", "DEMOS")
         key("BACKSPACE")
         until(lambda: text("path") == "/GAMES/", "Backspace went back up to GAMES/")
+
+        # THE KEYS AS AN ATARI SENDS THEM: an arrow is CONTROL and - = + *
+        # on this keyboard, and FUJINET took it for a Control-letter and
+        # dropped it -- the arrows never moved the selection on a real
+        # one (a 800XL, 2026-12-01).  Up selects the folder left.
+        nn = len(names)
+        demos = names.index("DEMOS/")
+        until(lambda: w("sel") == demos, "going up selected the folder left")
+        check(w("sel") == demos, f"going up selected the folder left, DEMOS/, line {demos} ({w('sel')})")
+        key("EQUALS", ctrl=True)
+        until(lambda: w("sel") == min(demos + 1, nn - 1), "the down arrow moved the selection")
+        check(w("sel") == min(demos + 1, nn - 1), f"the down arrow: line {demos} -> {w('sel')}")
+        key("MINUS", ctrl=True)
+        until(lambda: w("sel") == demos, "the up arrow moved the selection")
+        check(w("sel") == demos, f"the up arrow: back to line {demos} ({w('sel')})")
+
+        def after(c, s):
+            return next(((s + k) % nn for k in range(1, nn + 1)
+                         if names[(s + k) % nn][0].upper() == c), None)
+        want = after("C", demos)
+        key("C")
+        until(lambda: w("sel") == want, "C moved the selection")
+        check(want is not None and w("sel") == want,
+              f"C: the next name beginning with it, line {want} ({w('sel')})")
+        key("PLUS", ctrl=True)
+        until(lambda: text("path") == "/", "the left arrow went up to the root")
+        until(lambda: w("sel") >= 0, "...with the folder left selected")
+        check(text("path") == "/" and w("sel") >= 0,
+              f"the left arrow: up to the root ({text('path')!r}), GAMES/ selected ({w('sel')})")
+        key("ASTERISK", ctrl=True)
+        until(lambda: text("path") == "/GAMES/", "the right arrow went into GAMES/ again")
+        check(text("path") == "/GAMES/", f"the right arrow: into GAMES/ again ({text('path')!r})")
+
+        # ESC reads the folder again: files put on the host since show --
+        # thirty, more than the window holds, so that SHIFT and an arrow
+        # are seen to move a page and not a line
+        extras = [os.path.join(rig.sd, "GAMES", f"zz{k:02d}.atr") for k in range(30)]
+        try:
+            for x in extras:
+                with open(x, "wb") as f:
+                    f.write(bytes(16) + bytes(128 * 720))
+            key("ESC")
+            until(lambda: w("nrows") == nn + 30, "Esc read GAMES/ again")
+            check(w("nrows") == nn + 30,
+                  f"Esc read GAMES/ again: {w('nrows')} lines, {nn + 30} with the new files")
+            got = m.entries(w("nrows"))
+            if got is not None:
+                check(got == listing(os.path.join(rig.sd, "GAMES")),
+                      "...each entry as the host has it, the new ones too")
+            # the SIO reads leave the screen still while they last, so a
+            # still screen is not an idle 6502: wait on what it sets
+            m.settle()
+            page = w("whh") // w("hchar")
+            key("MINUS", ctrl=True)             # nothing selected: the first
+            until(lambda: w("sel") == 0, "the up arrow selected the first line")
+            key("EQUALS", shift=True, ctrl=True)
+            until(lambda: w("sel") == page, "SHIFT and the down arrow moved a page")
+            check(1 < page < nn + 30 and w("sel") == page,
+                  f"SHIFT and the down arrow: a page, line 0 -> {w('sel')} "
+                  f"(the window shows {page})")
+            key("MINUS", shift=True, ctrl=True)
+            until(lambda: w("sel") == 0, "SHIFT and the up arrow moved a page back")
+            check(w("sel") == 0, f"SHIFT and the up arrow: a page back, line {w('sel')}")
+        finally:
+            for x in extras:
+                os.remove(x)
+        key("ESC")
+        until(lambda: w("nrows") == nn, "Esc again, the files gone")
+        m.settle()
+        names, _ = folder("GAMES", "GAMES-again")
 
         # MOUNT calc2.atr, read only, in the drive the dialog picks
         click_row(names.index("calc2.atr"))

@@ -59,6 +59,17 @@
 #define FN_ENT_DETAILS  13
 #define FN_ENT_END      0x7F
 
+/* ...and FIRMWARE 1.5.0 AND EARLIER's, ten bytes: the date as above, the
+ * size in 2 bytes, then the flags and the media type.  A FujiNet of either
+ * age answers the same command, so each entry is told apart by byte 10:
+ * the new layout's folder flag, 0 or 1, and the old one's first letter of
+ * the name, never either.  Read as the new one, an old FujiNet's names
+ * lost their first three letters (a 800XL, 2026-12-01). */
+#define FN_OLD_FLAGS    8           /* FN_OLD_DIR, FN_OLD_TRUNC */
+#define FN_OLD_DIR      0x01
+#define FN_OLD_TRUNC    0x02
+#define FN_OLD_DETAILS  10
+
 /* Get SSID / Set SSID: the network's name, then its password. */
 #define FN_SSID_LEN     33
 #define FN_PASS_LEN     64

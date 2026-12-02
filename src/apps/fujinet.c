@@ -528,24 +528,36 @@ static WORD list_dir(void)
             break;
         if (ebuf[0] == FN_ENT_END && ebuf[1] == FN_ENT_END)
             break;
-        if (!ebuf[FN_ENT_DETAILS])
-            continue;
-        if (n == MAXENT) {
-            full = TRUE;
-            break;
-        }
         ebuf[FN_ENT_LEN - 1] = 0;
         {
-            uint8_t fl = 0;
-            FPTR(uint8_t) at = ent_at(n);
+            uint8_t fl = 0, nm = FN_ENT_DETAILS;
+            FPTR(uint8_t) at;
 
-            if (ebuf[FN_ENT_ISDIR])
-                fl |= ENT_ISDIR;
-            if (ebuf[FN_ENT_TRUNC])
-                fl |= ENT_CUT;
+            if (ebuf[FN_ENT_ISDIR] > 1) {       /* firmware 1.5.0 or older */
+                nm = FN_OLD_DETAILS;
+                if (ebuf[FN_OLD_FLAGS] & FN_OLD_DIR)
+                    fl |= ENT_ISDIR;
+                if (ebuf[FN_OLD_FLAGS] & FN_OLD_TRUNC)
+                    fl |= ENT_CUT;
+                ebuf[FN_OLD_FLAGS] = 0;         /* the size: 2 bytes there */
+                ebuf[FN_OLD_FLAGS + 1] = 0;
+                ebuf[FN_OLD_DETAILS + ENT_NAMEW - 1] = 0;
+            } else {
+                if (ebuf[FN_ENT_ISDIR])
+                    fl |= ENT_ISDIR;
+                if (ebuf[FN_ENT_TRUNC])
+                    fl |= ENT_CUT;
+            }
+            if (!ebuf[nm])
+                continue;
+            if (n == MAXENT) {
+                full = TRUE;
+                break;
+            }
+            at = ent_at(n);
             fa_wr8(FIDX(uint8_t, at, ENT_FLAGS), fl);
             fa_put(FIDX(uint8_t, at, ENT_SIZE), ebuf + FN_ENT_SIZE, 4);
-            fa_put(FIDX(uint8_t, at, ENT_NAME), ebuf + FN_ENT_DETAILS, ENT_NAMEW);
+            fa_put(FIDX(uint8_t, at, ENT_NAME), ebuf + nm, ENT_NAMEW);
         }
         n++;
     }
@@ -610,9 +622,30 @@ static void go_up(void)
     k--;                                /* the folder's own '/' */
     while (k > 0 && path[k - 1] != '/')
         k--;
-    path[k] = 0;
-    if (!list_dir())
-        show_hosts();
+    /* ...and the folder left is the line selected, as the keys go:
+     * up, then down the next one, without hunting for where it was */
+    {
+        char was[ENT_NAMEW], name[ENT_NAMEW];
+        uint16_t j, i;
+
+        for (j = 0; j < ENT_NAMEW - 1 && path[k + j]; j++)
+            was[j] = path[k + j];
+        was[j] = 0;
+        path[k] = 0;
+        if (!list_dir()) {
+            show_hosts();
+            return;
+        }
+        for (i = 0; i < (uint16_t)nrows; i++) {
+            ent_name(i, name);
+            for (j = 0; name[j] && name[j] == was[j]; j++)
+                ;
+            if (name[j] == was[j]) {
+                select_row((WORD)i);
+                break;
+            }
+        }
+    }
 }
 
 /* -- mounting --------------------------------------------------------------------- */
@@ -1042,18 +1075,99 @@ static WORD do_menu(WORD title_obj, WORD item)
     return quit;
 }
 
-/* A key: CONTROL and a letter is a menu item's; Return opens, Backspace
- * goes up and the arrows move the selection. */
+/* Does line i's name begin with c (upper case)?  A host's or a drive's
+ * number counts too: 1 is the first slot. */
+static WORD begins(uint16_t i, WORD c)
+{
+    WORD f;
+
+    if (view != V_DIR && c == (WORD)('1' + i))
+        return TRUE;
+    if (view == V_DRIVES)
+        return FALSE;
+    if (view == V_HOSTS)
+        host_name((WORD)i, line);
+    else
+        ent_name(i, line);
+    f = (WORD)(uint8_t)line[0];
+    if (f >= 'a' && f <= 'z')
+        f = (WORD)(f - 32);
+    return f == c;
+}
+
+/* The next line after the selection whose name begins with c, round to
+ * the top: a long folder (a server's hundreds) crossed by its letters. */
+static void jump(WORD c)
+{
+    WORD k, i;
+
+    if (c >= 'a' && c <= 'z')
+        c = (WORD)(c - 32);
+    for (k = 1; k <= nrows; k++) {
+        i = (WORD)(sel + k);
+        if (i >= nrows)
+            i = (WORD)(i - nrows);
+        if (begins((uint16_t)i, c)) {
+            select_row(i);
+            return;
+        }
+    }
+}
+
+/* The selection moved by n lines, held to the list. */
+static void step(WORD n)
+{
+    WORD i = (WORD)(sel + n);
+
+    if (sel < 0)
+        i = 0;
+    if (i >= nrows)
+        i = (WORD)(nrows - 1);
+    if (i < 0)
+        i = 0;
+    select_row(i);
+}
+
+/* The list read again from the FujiNet: what was put on the server since
+ * shows, without going out of the folder and back. */
+static void reread(void)
+{
+    if (view == V_HOSTS)
+        show_hosts();
+    else if (view == V_DRIVES)
+        show_drives();
+    else if (!list_dir())
+        show_hosts();
+}
+
+/* A key, by the desktop's rules (src/desk/desktop.c, hndl_kbd).  A
+ * CONTROL-LETTER is its control character -- Return, Tab and Backspace,
+ * which share one with a letter, told apart by their scan codes -- and
+ * not CONTROL in the state: the ARROWS are CONTROL and - = + * on this
+ * keyboard, and were taken for letters, so they never moved the
+ * selection on an Atari (a 800XL, 2026-12-01).  With SHIFT an arrow is a
+ * page.  Left goes up and right goes in; Esc reads the list again; a
+ * letter or a digit goes to the next name that begins with it. */
+#define KEY_UP     0x4800
+#define KEY_DOWN   0x5000
+#define KEY_LEFT   0x4B00
+#define KEY_RIGHT  0x4D00
+#define KEY_ESC    0x011B
+#define KEY_RETURN 0x1C0D
+#define KEY_TAB    0x0F09
+#define KEY_BACKSP 0x0E08
+
 static WORD do_key(WORD ks, WORD kr)
 {
-    WORD c = (WORD)(kr & 0xFF), scan = (WORD)((kr >> 8) & 0xFF);
+    WORD c = (WORD)(kr & 0xFF);
+    WORD page = (WORD)rows();
+    UWORD key = (UWORD)kr;
 
-    if (ks & K_CTRL) {
-        if (c >= 1 && c <= 26)
-            c = (WORD)(c + 'A' - 1);
-        if (c >= 'a' && c <= 'z')
-            c = (WORD)(c - 32);
-        switch (c) {
+    if ((ks & 3) == 0)                  /* no SHIFT: a line */
+        page = 1;
+    if (c >= 1 && c <= 26 && key != KEY_RETURN && key != KEY_TAB
+            && key != KEY_BACKSP) {
+        switch (c + 'A' - 1) {
         case 'O': return do_menu(0, OPENITEM);
         case 'U': return do_menu(0, UPITEM);
         case 'M': return do_menu(0, MOUNTITEM);
@@ -1067,14 +1181,23 @@ static WORD do_key(WORD ks, WORD kr)
         }
         return FALSE;
     }
-    if (c == 0x0D)
-        open_sel();
-    else if (c == 0x08)
-        go_up();
-    else if (scan == 0x48)
-        select_row(sel > 0 ? sel - 1 : 0);
-    else if (scan == 0x50)
-        select_row(sel + 1);
+    switch (key) {
+    case KEY_RETURN: open_sel(); break;
+    case KEY_BACKSP:
+    case KEY_LEFT:   go_up(); break;
+    case KEY_RIGHT:
+        if (view == V_HOSTS
+            || (view == V_DIR && sel >= 0 && (ent_flags((uint16_t)sel) & ENT_ISDIR)))
+            open_sel();
+        break;
+    case KEY_UP:     step((WORD)-page); break;
+    case KEY_DOWN:   step(page); break;
+    case KEY_ESC:    reread(); break;
+    default:
+        if (c > ' ' && c < 0x7F)
+            jump(c);
+        break;
+    }
     return FALSE;
 }
 
