@@ -93,7 +93,7 @@ disk that is not there.  So it brings its files with it.  Three pieces:
 
 ## 5. The type, and the sizes
 
-**AtariMax 1 Mbit (`MaxFlash_1024K`)**: 128 banks of 8 KB at
+**AtariMax 8 Mbit (`MaxFlash_1024K`)**: 128 banks of 8 KB at
 `$A000-$BFFF`.  That is the type SpartaDOS X's own cartridge image uses,
 so it is proven on this rig, in Altirra, and on an Ultimate Cart.
 MegaCart 512K/1M/2M are the alternatives if a 16 KB window turns out to

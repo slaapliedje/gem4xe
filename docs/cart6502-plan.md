@@ -161,4 +161,11 @@ the sector copy, G4DOS from the cartridge and the system off it.
   gates now wait until the system has taken the position (ptr_seen,
   xrat/yrat).
 
-Next: step 4, shipping (the release rule, mkdist's page, the guide).
+**Step 4 BUILT (2026-12-01).**  `make release` attaches the 6502 floppy
+and cartridge as `gem4xe-<version>-6502.atr` / `-6502.car`, in the
+checksum file too; the archives carry `disks/gem6502.atr` and
+`gem4xe-6502.car`.  mkdist's page lists the cartridge's files out of its
+ROM disk (mkcar.read_car6; tests/host/test_dist.py unpacks it a second
+way).  "AtariMax 1 Mbit" was wrong everywhere: type 42 is 8 Mbit, 1 MB.
+
+Next: step 5, saving to the cartridge's flash.

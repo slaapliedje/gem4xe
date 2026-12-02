@@ -13,7 +13,7 @@ a flash cartridge is one file.
 THE FORMAT is sixteen bytes and then the ROM:
 
     0   'CART'
-    4   the type, big-endian: 42 is AtariMax 1 Mbit
+    4   the type, big-endian: 42 is AtariMax 8 Mbit (1 MB)
     8   the checksum, big-endian: the sum of every ROM byte, as a 32-bit
         quantity that is allowed to wrap
     12  four zero bytes
@@ -246,6 +246,32 @@ def read_car(path, dev_elf):
     return ctype, ok, used, names
 
 
+def read_car6(path):
+    """The 6502 cartridge, read BACK: (type, ok checksum, used banks, the
+    ROM disk as an ATR image).
+
+    The inverse of g6502()'s layout: sector n is the 256 bytes at n*256
+    of the ROM (the three boot sectors the first 128 of theirs), and how
+    many sectors there are is the disk's own superblock's word, not a
+    number this file keeps -- so tools/mkdist.py lists what is really in
+    the cartridge, the way it opens a floppy.
+    """
+    with open(path, "rb") as f:
+        car = f.read()
+    rom = car[16:]
+    ctype = int.from_bytes(car[4:8], "big")
+    ok = sum(rom) & 0xFFFFFFFF == int.from_bytes(car[8:12], "big")
+    used = sum(1 for i in range(BANKS)
+               if rom[i * BANK:(i + 1) * BANK] != bytes([ERASED]) * BANK)
+    total = rom[256 + 11] | (rom[256 + 12] << 8)
+    if not 1 <= total <= G6_MAX_SECTOR:
+        raise SystemExit(f"{path}: its ROM disk says {total} sectors")
+    img = atr.ATRImage(256, total)
+    for n in range(1, total + 1):
+        img.write_sector(n, rom[n * 256:n * 256 + img.sector_len(n)])
+    return ctype, ok, used, img
+
+
 def system():
     """What the release's loose `system/` folder holds, as (NAME, path).
 
@@ -407,7 +433,7 @@ def main(argv):
         f.write(car(rom))
     used = sum(1 for i in range(BANKS)
                if rom[i * BANK:(i + 1) * BANK] != bytes([ERASED]) * BANK)
-    print(f"{a.out}: AtariMax 1 Mbit (type {CART_TYPE_MAXFLASH_1M}), "
+    print(f"{a.out}: AtariMax 8 Mbit (type {CART_TYPE_MAXFLASH_1M}), "
           f"{BANKS} banks of {BANK}, {used} used, boot in bank {BOOT_BANK}"
           + (f", D1: with {len(files)} file(s)" if dev else ""))
     return 0

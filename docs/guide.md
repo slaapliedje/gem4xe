@@ -13,7 +13,7 @@ halves are generated from the program itself.
 ## The quickest way in
 
 **`gem4xe.car`.**  One file, on an Ultimate Cart, a MaxFlash or any
-other cartridge that takes an AtariMax 1 Mbit image — or handed to an
+other cartridge that takes an AtariMax 8 Mbit (1 MB) image — or handed to an
 emulator with `--cart`.  Turn the machine on and the desktop comes up:
 no DOS to find, no disk to write, nothing to type.
 
@@ -29,6 +29,12 @@ FujiNet -- and the machine boots that DOS first and the cartridge lays its
 files *under* the floppy's: what you save goes to the floppy, and a file
 the floppy has wins over the one in the cartridge.  Everything else on
 drive 1, and every other drive, is the DOS's as usual.
+
+**On a stock 6502** -- an XL or XE with no accelerator and a memory
+expansion -- the quickest way in is **`gem4xe-6502.car`**, the same idea
+for the 6502's own build: turn the machine on and its desktop comes up,
+read-only, with your real drives from D2: up.  `disks/gem6502.atr` is
+the same system on a floppy.
 
 Everything below this line is the same gem4xe on media you can write to.
 
@@ -48,9 +54,11 @@ instead.
 | **a 65C816 with linear RAM** | required. **Rapidus** is the one this is tested on; an **Antonia 2** has been reported working by a user; the emulator has no Antonia, so no gate covers it |
 | **Ultimate 1MB** | optional. Its DS1305 is where file timestamps come from, and its flash can hold SpartaDOS X and the PBI BIOS that mounts a CF card |
 
-gem4xe **refuses a plain 6502** rather than corrupting it: writing the
-bank its code lives in needs a 65C816, and on an NMOS 6502 the long
-store is an unstable undocumented opcode.  A machine that *has* an
+This `GEM.COM` **refuses a plain 6502** rather than corrupting it: writing
+the bank its code lives in needs a 65C816, and on an NMOS 6502 the long
+store is an unstable undocumented opcode.  **The 6502 has a build of its
+own** -- `gem4xe-6502.car` and `disks/gem6502.atr` -- which wants about
+1 MB of PORTB banks or an Axlon-style expansion up to 4 MB instead.  A machine that *has* an
 accelerator sitting in 6502 mode is a different case, and the loader
 switches that one itself — see *Booting*.
 
@@ -179,7 +187,7 @@ reasoning.
 
 ### `gem4xe.car`
 
-**A cartridge, and the one file that needs nothing else.**  Put it on an Ultimate Cart, a MaxFlash or anything else that takes an AtariMax 1 Mbit image, turn the machine on, and the desktop comes up: no DOS, no disk, nothing typed.  Everything below is on it.
+**A cartridge, and the one file that needs nothing else.**  Put it on an Ultimate Cart, a MaxFlash or anything else that takes an AtariMax 8 Mbit (1 MB) image, turn the machine on, and the desktop comes up: no DOS, no disk, nothing typed.  Everything below is on it.
 
 It carries its own read-only `D1:` — a CIO handler over a directory in the ROM, which is what a DOS reduces to once nothing needs writing — so the system reaches its files the ordinary way and never learns where they came from.  The bootstrap finds a **Rapidus that has cold-booted as a 6502, switches it**, and loads `GEM.COM` off that `D1:` itself.
 
@@ -196,6 +204,14 @@ The applications: the calculator, the clock and a hello-world program in `\APPS\
 ### `disks/gem-qed.atr`
 
 **QED, the text editor** from the Atari ST, in `\APPS\` with the notice of what it is made of (`QED.TXT`) and the two licences that names, on a 720 KB image with the applications floppy's `INSTALL.BAT`.  An image and not a floppy: QED and its resource are 361 KB, which no 360 KB disk holds, so this is for what reads an image -- an SIO emulator, a FujiNet, a loader, or SDX mounting it -- or for `-INSTALL D2:` onto your own drive.  **QED may be given away but not sold**: its author's terms, in `QED.TXT`.
+
+### `disks/gem6502.atr`
+
+**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no accelerator and a memory expansion -- about 1 MB of PORTB banks, or an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's 640 x 240 if there is one and ANTIC's screen if not.  It carries the desktop, the Control Panel with General and Color, and FUJINET; the other applications and the desk accessories are 65C816 programs and are not on it.  The other files here are for the 65C816 -- this one is the 6502's.
+
+### `gem4xe-6502.car`
+
+**The 6502 cartridge**: the 6502 floppy above, whole, as an AtariMax 8 Mbit (1 MB) image, for the same stock 6502 with a memory expansion.  Turn the machine on and the desktop comes up, with no disk.  The cartridge is the machine's `D1:`, read-only: it answers for drive 1 whatever else is on the serial bus, and *Save desktop* and copies to it are refused as a write-protected disk's; D2: and up are your real drives.  It switches itself off while GEM runs, because the 6502 system lives where a cartridge sits, and on again for each read.  **RESET** finds no cartridge and boots from disk; turn the machine off and on to start from it again.  The emulator has booted it; real hardware has not yet.
 
 ### `disks/gem-cf.img`
 
@@ -372,6 +388,12 @@ closed.  View > Drives shows what is in each drive, and Eject takes a
 disk out.  Options > Hosts edits the host list, and Options > Wi-Fi
 shows the network and joins another: the password is sent once and
 kept nowhere.  The FujiNet remembers what is mounted itself.
+
+It goes by keys as well as by the mouse: the arrows move the selection
+(with SHIFT, a page), RETURN opens, the left arrow or BACKSPACE goes up
+a level and the right arrow into a folder, a letter goes to the next
+name beginning with it, and ESC reads the list again -- for a file put
+on the server since.  Each menu item's CONTROL-key is shown beside it.
 
 Translations are read from `LANG.RSC` and an alphabet from a `.FNT`
 beside it, so what the system says is on the disk rather than in the

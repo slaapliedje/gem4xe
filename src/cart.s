@@ -17,7 +17,7 @@
 ;;; boots as a 6502 (src/farload.s says why and does the switch), so this
 ;;; runs on one whatever the machine turns out to be.
 ;;;
-;;; THE MAPPER, and one hazard worth writing down.  An AtariMax 1 Mbit
+;;; THE MAPPER, and one hazard worth writing down.  An AtariMax 8 Mbit
 ;;; selects its bank through $D500-$D5FF: a WRITE with A7 clear selects
 ;;; bank A0-A6, a write with A7 set switches the cartridge off.  Real
 ;;; AtariMax hardware ALSO switches on a READ of that page -- the read

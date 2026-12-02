@@ -72,7 +72,7 @@ DISKS = [
     ("gem4xe-sys.car", "gem4xe.car", "car",
      "**A cartridge, and the one file that needs nothing else.**  Put it "
      "on an Ultimate Cart, a MaxFlash or anything else that takes an "
-     "AtariMax 1 Mbit image, turn the machine on, and the desktop comes "
+     "AtariMax 8 Mbit (1 MB) image, turn the machine on, and the desktop comes "
      "up: no DOS, no disk, nothing typed.  Everything below is on it.\n\n"
      "It carries its own read-only `D1:` — a CIO handler over a "
      "directory in the ROM, which is what a DOS reduces to once nothing "
@@ -137,6 +137,28 @@ DISKS = [
      "image -- an SIO emulator, a FujiNet, a loader, or SDX mounting it "
      "-- or for `-INSTALL D2:` onto your own drive.  **QED may be given "
      "away but not sold**: its author's terms, in `QED.TXT`."),
+    ("gem6502.atr", "disks/gem6502.atr", "sdfs",
+     "**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no "
+     "accelerator and a memory expansion -- about 1 MB of PORTB banks, or "
+     "an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine "
+     "on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's "
+     "640 x 240 if there is one and ANTIC's screen if not.  It carries "
+     "the desktop, the Control Panel with General and Color, and "
+     "FUJINET; the other applications and the desk accessories are "
+     "65C816 programs and are not on it.  The other files here are for "
+     "the 65C816 -- this one is the 6502's."),
+    ("gem4xe-6502.car", "gem4xe-6502.car", "car6",
+     "**The 6502 cartridge**: the 6502 floppy above, whole, as an "
+     "AtariMax 8 Mbit (1 MB) image, for the same stock 6502 with a memory "
+     "expansion.  Turn the machine on and the desktop comes up, with no "
+     "disk.  The cartridge is the machine's `D1:`, read-only: it answers "
+     "for drive 1 whatever else is on the serial bus, and *Save desktop* "
+     "and copies to it are refused as a write-protected disk's; D2: and "
+     "up are your real drives.  It switches itself off while GEM runs, "
+     "because the 6502 system lives where a cartridge sits, and on again "
+     "for each read.  **RESET** finds no cartridge and boots from disk; "
+     "turn the machine off and on to start from it again.  The emulator "
+     "has booted it; real hardware has not yet."),
     ("gem-cf.img", "disks/gem-cf.img", None,
      "A 16 MB CF card: an APT partition table and two SDFS partitions, "
      "with the system and the desk accessory in `\\GEM\\` and the "
@@ -350,6 +372,24 @@ def human(n):
     return f"{n / 1048576:.0f} MB" if n >= 1 << 20 else f"{n // 1024} KB"
 
 
+def sdfs_lines(fs):
+    """An SDFS disk's files -- the root, and what each directory on it
+    holds, one level down: the install layout is the point of these
+    disks -- and its free space."""
+    names = []
+    for e in sorted(fs.entries(""), key=lambda e: (e.is_dir, e.filename)):
+        if e.is_dir:
+            inside = sorted(x.filename for x in fs.entries(e.filename))
+            names.append(f"`{e.filename}\\` ("
+                         + ", ".join(f"`{n}`" for n in inside) + ")")
+        else:
+            names.append(f"`{e.filename}`")
+    free = fs.free_count()
+    return ["Files: " + ", ".join(names) + ".", "",
+            f"{free} sectors free \u2014 about "
+            f"{free * (fs.secsize - 2) // 1024} KB."]
+
+
 def disk_section(src, dest, kind, prose):
     """One disk, with what is really on it read back out of the image."""
     lines = [f"### `{dest}` \u2014 {human(os.path.getsize(src))}",
@@ -363,22 +403,20 @@ def disk_section(src, dest, kind, prose):
         lines.append(f"{free} sectors free — about {free * 253 // 1024} KB "
                      f"for programs of your own.")
     elif kind == "sdfs":
-        fs = atr.Sdfs(atr.ATRImage.load(src))
-        # the root, and what each directory on it holds, one level down:
-        # the install layout is the point of these disks
-        names = []
-        for e in sorted(fs.entries(""), key=lambda e: (e.is_dir, e.filename)):
-            if e.is_dir:
-                inside = sorted(x.filename for x in fs.entries(e.filename))
-                names.append(f"`{e.filename}\\` ("
-                             + ", ".join(f"`{n}`" for n in inside) + ")")
-            else:
-                names.append(f"`{e.filename}`")
-        free = fs.free_count()
-        lines.append("Files: " + ", ".join(names) + ".")
+        lines += sdfs_lines(atr.Sdfs(atr.ATRImage.load(src)))
+    elif kind == "car6":
+        ctype, ok, used, img = mkcar.read_car6(src)
+        if not ok:
+            raise SystemExit(f"mkdist: {src}'s checksum is not the sum of its "
+                             f"ROM, so an emulator will refuse the image")
+        if ctype != mkcar.CART_TYPE_MAXFLASH_1M:
+            raise SystemExit(f"mkdist: {src} is cartridge type {ctype}, not "
+                             f"{mkcar.CART_TYPE_MAXFLASH_1M} (AtariMax 8 Mbit)")
+        fs = atr.Sdfs(img)
+        lines += sdfs_lines(fs)[:1]
         lines.append("")
-        lines.append(f"{free} sectors free — about "
-                     f"{free * (fs.secsize - 2) // 1024} KB.")
+        lines.append(f"Its `D1:` is {img.sector_count} sectors of "
+                     f"{fs.secsize} bytes in {used} of {mkcar.BANKS} banks.")
     elif kind == "car":
         ctype, ok, used, names = mkcar.read_car(
             src, os.path.join(BUILD, "cartd.elf"))
@@ -387,7 +425,7 @@ def disk_section(src, dest, kind, prose):
                              f"ROM, so an emulator will refuse the image")
         if ctype != mkcar.CART_TYPE_MAXFLASH_1M:
             raise SystemExit(f"mkdist: {src} is cartridge type {ctype}, not "
-                             f"{mkcar.CART_TYPE_MAXFLASH_1M} (AtariMax 1 Mbit)")
+                             f"{mkcar.CART_TYPE_MAXFLASH_1M} (AtariMax 8 Mbit)")
         lines.append(f"Files, read out of the image's own directory: "
                      + ", ".join(f"`{n}`" for n in names) + ".")
         lines.append("")

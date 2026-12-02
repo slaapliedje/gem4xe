@@ -208,6 +208,18 @@ class TestDistribution(unittest.TestCase):
                     path, os.path.join(mkdist.BUILD, "cartd.elf"))
                 self.assertTrue(ok, f"{dest}: the checksum in the header is "
                                     f"not the sum of the ROM")
+            elif kind == "car6":
+                # The 6502 cartridge: a ROM disk, sector n the 256 bytes
+                # at n*256 of the ROM (src/cart6.s), unpacked here by hand
+                # rather than by mkcar.read_car6, which wrote the page.
+                with open(path, "rb") as f:
+                    rom = f.read()[16:]
+                total = rom[256 + 11] | (rom[256 + 12] << 8)
+                img = atr.ATRImage(256, total)
+                for n in range(1, total + 1):
+                    img.write_sector(n, rom[n * 256:n * 256 + img.sector_len(n)])
+                names = [e.filename for e in atr.Sdfs(img).entries("")]
+                self.assertIn("GEM.COM", names)
             elif kind == "dos2":
                 names = [e.filename
                          for e in atr.Dos2(atr.ATRImage.load(path)).entries()

@@ -11,7 +11,7 @@ halves are generated from the program itself.
 ## The quickest way in
 
 **`gem4xe.car`.**  One file, on an Ultimate Cart, a MaxFlash or any
-other cartridge that takes an AtariMax 1 Mbit image — or handed to an
+other cartridge that takes an AtariMax 8 Mbit (1 MB) image — or handed to an
 emulator with `--cart`.  Turn the machine on and the desktop comes up:
 no DOS to find, no disk to write, nothing to type.
 
@@ -27,6 +27,12 @@ FujiNet -- and the machine boots that DOS first and the cartridge lays its
 files *under* the floppy's: what you save goes to the floppy, and a file
 the floppy has wins over the one in the cartridge.  Everything else on
 drive 1, and every other drive, is the DOS's as usual.
+
+**On a stock 6502** -- an XL or XE with no accelerator and a memory
+expansion -- the quickest way in is **`gem4xe-6502.car`**, the same idea
+for the 6502's own build: turn the machine on and its desktop comes up,
+read-only, with your real drives from D2: up.  `disks/gem6502.atr` is
+the same system on a floppy.
 
 Everything below this line is the same gem4xe on media you can write to.
 
@@ -46,9 +52,11 @@ instead.
 | **a 65C816 with linear RAM** | required. **Rapidus** is the one this is tested on; an **Antonia 2** has been reported working by a user; the emulator has no Antonia, so no gate covers it |
 | **Ultimate 1MB** | optional. Its DS1305 is where file timestamps come from, and its flash can hold SpartaDOS X and the PBI BIOS that mounts a CF card |
 
-gem4xe **refuses a plain 6502** rather than corrupting it: writing the
-bank its code lives in needs a 65C816, and on an NMOS 6502 the long
-store is an unstable undocumented opcode.  A machine that *has* an
+This `GEM.COM` **refuses a plain 6502** rather than corrupting it: writing
+the bank its code lives in needs a 65C816, and on an NMOS 6502 the long
+store is an unstable undocumented opcode.  **The 6502 has a build of its
+own** -- `gem4xe-6502.car` and `disks/gem6502.atr` -- which wants about
+1 MB of PORTB banks or an Axlon-style expansion up to 4 MB instead.  A machine that *has* an
 accelerator sitting in 6502 mode is a different case, and the loader
 switches that one itself — see *Booting*.
 
@@ -240,6 +248,12 @@ closed.  View > Drives shows what is in each drive, and Eject takes a
 disk out.  Options > Hosts edits the host list, and Options > Wi-Fi
 shows the network and joins another: the password is sent once and
 kept nowhere.  The FujiNet remembers what is mounted itself.
+
+It goes by keys as well as by the mouse: the arrows move the selection
+(with SHIFT, a page), RETURN opens, the left arrow or BACKSPACE goes up
+a level and the right arrow into a folder, a letter goes to the next
+name beginning with it, and ESC reads the list again -- for a file put
+on the server since.  Each menu item's CONTROL-key is shown beside it.
 
 Translations are read from `LANG.RSC` and an alphabet from a `.FNT`
 beside it, so what the system says is on the disk rather than in the
