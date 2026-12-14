@@ -22,7 +22,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 G4Z_S = os.path.join(ROOT, "src", "sys", "g4z.s")
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))

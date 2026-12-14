@@ -49,7 +49,7 @@ import subprocess
 import sys
 import tempfile
 
-CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 VALUES = [0x00, 0x01, 0x40, 0x7E, 0x7F, 0x80, 0x81, 0xFE, 0xFF]
 
 

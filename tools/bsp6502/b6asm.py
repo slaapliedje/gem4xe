@@ -53,7 +53,7 @@ LDX = re.compile(r"ldx\s+#_Zp(?:\+(\d+))?\s*$")
 LDA = re.compile(r"lda\s+zp:_Zp(?:\+(\d+))?\s*$")
 SPILL = re.compile(r"sta\s+\(_Vsp\),y\s*$")
 STORE = re.compile(r"(?:sta|stx|sty)\s+zp:_Zp(?:\+(\d+))?\s*$")
-JSR = re.compile(r"jsr\s+(\S+)")
+JSR = re.compile(r"jsr\s+(?:\.sameBank\s+)?(\S+)")   # 5.19: jsr .sameBank f
 END = re.compile(r"(?:rts|rti|jmp)\b")
 
 
@@ -139,6 +139,9 @@ GOOD = BAD.replace("""            jsr     ob_sst
             jsr     ob_sst
 """)
 # scratch in _Zp+6, then _Zp+6 loaded with its own argument: right
+# 5.19 writes a call to a C function `jsr .sameBank f` (its banking
+# check, a no-op for scattered banks): the same call, which must be found
+BAD519 = BAD.replace("jsr     ob_sst", "jsr     .sameBank ob_sst")
 ARG6 = BAD.replace("ldx     #_Zp\n", "ldx     #_Zp+6\n").replace(
     "lda     zp:_Zp+1\n            sta     (_Vsp),y\n            dey\n            lda     zp:_Zp\n",
     "lda     zp:_Zp+7\n            sta     (_Vsp),y\n            dey\n            lda     zp:_Zp+6\n")
@@ -147,6 +150,8 @@ ARG6 = BAD.replace("ldx     #_Zp\n", "ldx     #_Zp+6\n").replace(
 def self_test():
     fails = 0
     for name, text, want in (("bad", BAD, [(20, "ob_change", "ob_sst", [0])]),
+                             ("bad, as 5.19 writes it", BAD519,
+                              [(20, "ob_change", "ob_sst", [0])]),
                              ("reloaded", GOOD, []), ("arg6", ARG6, [])):
         got = scan_lines(text.splitlines(), name)
         ok = got == want

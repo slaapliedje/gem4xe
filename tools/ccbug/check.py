@@ -65,6 +65,7 @@ CRASHES = {
     "b22": "B22 far array indexed by a byte cast, in a loop",
     "b28": "B28 a hand-written offsetof, char pointers subtracted",
     "b29": "B29 a member's address cast to an integer",
+    "b30_volatile_inc": "B30 ++ of a volatile byte",
 }
 # file stem: note -- the shapes the compiler REFUSES, wrongly.  This is
 # B7's SECOND test, independent of the one in bugs.c: the file asks for
@@ -224,7 +225,7 @@ def loop_width_bug(listing):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--calypsi", default=os.environ.get(
-        "CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816")))
+        "CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19")))
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "ccbug"))
     ap.add_argument("-O", default="2")
     a = ap.parse_args()

@@ -18,7 +18,12 @@
 #   make test       all of them
 #   make emu-stop   kill leftover emulators (never use pkill -f: it kills the shell)
 
-CALYPSI  ?= $(HOME)/dev/toolchains/calypsi-65816
+# Calypsi 5.19 or later: the workarounds for what 5.19 fixed are gone
+# (tools/ccbug/README.md), so a 5.18 is refused below.  Exported, with
+# the 6502's (tools/bsp6502/rules.mk), so every tool make starts uses
+# the same compilers.
+CALYPSI  ?= $(HOME)/dev/toolchains/calypsi-65816-5.19
+export CALYPSI
 EMUTOS   ?= $(HOME)/dev/emutos
 # The compiler, through tools/ccdep.sh, which records what each object
 # really depends on into build/*.d and is included below.  The hand-written
@@ -26,6 +31,9 @@ EMUTOS   ?= $(HOME)/dev/emutos
 # a clean correct.  See the top of that script for what a missing one cost.
 CC65816   = $(CALYPSI)/bin/cc65816
 export CC65816
+ifneq ($(filter 5.18%,$(lastword $(shell $(CC65816) --version 2>/dev/null))),)
+$(error $(CC65816) is Calypsi 5.18: gem4xe needs 5.19 or later (docs/developing.md))
+endif
 CC        = tools/ccdep.sh
 AS        = $(CALYPSI)/bin/as65816
 LD        = $(CALYPSI)/bin/ln65816
@@ -2121,8 +2129,9 @@ check-cc:
 # B27 (tools/ccbug/README.md): a ?: of two far pointers that differ only
 # in const or volatile comes out NEAR.  A source scan with the host's
 # clang, since the generated code cannot tell it from a near pointer
-# widened on purpose.
-qscan:
+# widened on purpose.  The headers a scanned source includes from build/
+# are made first: after a clean, m33_farrsc.c could not be parsed.
+qscan: build/farrsc.h
 	python3 tools/ccbug/qscan.py
 
 # The 6502 build's far pointers: every file it compiles, read by the

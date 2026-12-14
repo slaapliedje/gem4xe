@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mkxex                                # noqa: E402
 
 CAL = os.environ.get("CALYPSI6502",
-                     os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+                     os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 CC = os.path.join(CAL, "bin", "cc6502")
 LN = os.path.join(CAL, "bin", "ln6502")
 CX16 = os.path.join(CAL, "linker-rules", "cx16-banked.scm")

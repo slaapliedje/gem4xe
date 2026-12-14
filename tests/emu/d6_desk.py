@@ -389,7 +389,20 @@ def main(argv):
         b.frames(3000)
         check(cw16("cp_opens") == 1, f"General, selected, opened with Return "
                                      f"(cp_opens {cw16('cp_opens')})")
-        click(GENERAL_OK, 1, 4000)
+        # OK, WAITED FOR, and pressed again if it went unseen: once in a
+        # suite the press landed while General was still drawing, the form
+        # stayed up, and the close below fell on it (cpanel.c, cp_dones)
+        for _ in range(3):
+            click(GENERAL_OK, 1, 0)
+            for _ in range(60):
+                b.frames(100)
+                if cw16("cp_dones") == 1:
+                    break
+            if cw16("cp_dones") == 1:
+                break
+        check(cw16("cp_dones") == 1, f"General's OK ended it "
+                                     f"(cp_dones {cw16('cp_dones')})")
+        b.frames(1000)
         click(PANEL_CLOSE, 1, 0)
         for _ in range(150):
             b.frames(100)

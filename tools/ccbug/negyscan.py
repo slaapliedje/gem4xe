@@ -43,7 +43,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 
 # A label and the first instruction of a function share a line in Calypsi's
 # output (`below2:     sec`), so the instruction is not always indented.

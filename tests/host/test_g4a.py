@@ -37,7 +37,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mkg4a                                # noqa: E402
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 
 
 def build(target):

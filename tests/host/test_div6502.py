@@ -23,7 +23,7 @@ import unittest
 import weakref
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 AS, LN = (os.path.join(CAL, "bin", x) for x in ("as6502", "ln6502"))
 
 STUB = """

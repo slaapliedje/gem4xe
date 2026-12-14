@@ -34,7 +34,9 @@
 # the link map and the linked code are then checked by
 # tools/bsp6502/bankcheck.py before the binary is made.
 
-CAL6      ?= $(HOME)/dev/toolchains/calypsi-6502
+CAL6      ?= $(HOME)/dev/toolchains/calypsi-6502-5.19
+CALYPSI6502 ?= $(CAL6)
+export CALYPSI6502
 CC6        = $(CAL6)/bin/cc6502
 AS6        = $(CAL6)/bin/as6502
 LN6        = $(CAL6)/bin/ln6502

@@ -16,10 +16,9 @@ reads off a disk in about half the time, and unpacked by the loader.
 gem4xe 0.12 and later load it; an older one needs `SQUEEZE=0`.
 
 You need **Calypsi for the 65816** (`cc65816`, `as65816`, `ln65816`),
-**5.18.2 or later**, from <https://www.calypsi.cc/>.  Its licence covers
-personal, non-commercial use and names "producing application software
-for vintage and retro computing systems" expressly; read it before you
-sell anything.  Point `CALYPSI` at the toolchain if it is not in
+**5.19 or later**, from <https://www.calypsi.cc/>.  Since 5.19 its
+licence covers personal, educational and commercial use; read it all
+the same.  Point `CALYPSI` at the toolchain if it is not in
 `~/dev/toolchains/calypsi-65816`, and you need Python 3 for the packer.
 
 **Read `doc/ccbug.md` before you debug anything.**  That compiler has
@@ -535,7 +534,7 @@ VBXE -- with `Makefile.6502`, into a `.G6A`:
     make -f Makefile.6502 APP=mine.c BANK_draw=3
     make -f Makefile.6502 scan                  the compiler's known defects, looked for
 
-You need **Calypsi for the 6502** (`cc6502`, `as6502`, `ln6502`) 5.18,
+You need **Calypsi for the 6502** (`cc6502`, `as6502`, `ln6502`) 5.19 or later,
 in `~/dev/toolchains/calypsi-6502` or named by `CALYPSI6`.  `scan` also
 needs `clang` on your `PATH`.
 
@@ -558,7 +557,7 @@ What differs (the top of `Makefile.6502` says it at length):
 - **Your data, the heap and the C stack** share 9.5 KB in the RAM under
   the OS ROM (`lib6502/gemappm6502.scm`); `STACK` (1024) is the stack's
   share.  A big table goes in far memory.
-- **Run `scan` on new code.**  cc6502 5.18 has defects of its own --
+- **Run `scan` on new code.**  cc6502 has defects of its own --
   byte casts that widen wrong, a 16x16 multiply with its bytes swapped,
   an argument that shares the compiler's scratch (`doc/ccbug6.md`) --
   and each one is a silently wrong answer.

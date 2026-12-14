@@ -30,7 +30,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 GACS = os.environ.get("GACS", os.path.expanduser("~/dev/gacs"))
 OUT = os.path.join(ROOT, "build", "gacs")
 DRIVER = os.path.join(ROOT, "tools", "gacs", "gacsrun.c")

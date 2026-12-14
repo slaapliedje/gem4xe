@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mksdk                                # noqa: E402
 
 CALYPSI6 = os.environ.get("CALYPSI6",
-                          os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+                          os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 CC6 = os.path.join(CALYPSI6, "bin", "cc6502")
 P6M_SRC = os.path.join(ROOT, "src", "p6m_prog.c")
 P6M_G6A = os.path.join(ROOT, "build", "p6mprog.g6a")

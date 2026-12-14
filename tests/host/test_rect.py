@@ -17,7 +17,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 ANTIC_C = os.path.join(ROOT, "src", "antic", "antic.c")
 SIM_C = os.path.join(ROOT, "tests", "host", "rect_sim.c")
 

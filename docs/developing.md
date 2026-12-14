@@ -10,21 +10,23 @@ the system serves, [`api.md`](api.md), and where it differs from an ST,
 
 | What | Version | Where it is looked for | What for |
 |---|---|---|---|
-| [Calypsi](https://github.com/hth313/Calypsi-tool-chains/releases) for the 65816 | **5.18.2** | `CALYPSI=`, default `~/dev/toolchains/calypsi-65816` (the directory holding `bin/cc65816`) | everything that runs on the Atari |
+| [Calypsi](https://github.com/hth313/Calypsi-tool-chains/releases) for the 65816 | **5.19** or later | `CALYPSI=`, default `~/dev/toolchains/calypsi-65816-5.19` (the directory holding `bin/cc65816`) | everything that runs on the Atari |
+| Calypsi for the 6502 | **5.19** or later | `CAL6=`, default `~/dev/toolchains/calypsi-6502-5.19` | the 6502 build (docs/6502.md) |
 | Python | **3.11** or later (`tomllib`), with **Pillow** | `python3` | the build's tools, the reference models, every test |
 | An [EmuTOS](https://github.com/emutos/emutos) checkout | any recent | `EMUTOS=`, default `~/dev/emutos` | the opcode names in `make served`, and regenerating the font and patterns |
 | [AltirraSDL](https://github.com/ilmenit/AltirraSDL), built from source | current `main`, plus one patch | `ALTIRRASDL=`, default `AltirraSDL` on the `PATH` | the emulated gates |
 | Atari disk images of your own | -- | `fixtures.toml` | the emulated gates |
 | `mkfs.fat` (dosfstools) | -- | the `PATH` | `make sd` only |
 
-**Calypsi** is Håkan Thörngren's C compiler; it is free for hobby use and
-its licence permits "producing application software for vintage and retro
-computing systems".  Unpack the 65816 tool chain anywhere and point
+**Calypsi** is Håkan Thörngren's C compiler; since 5.19 its licence
+permits personal, educational and commercial use, "including producing
+application software for vintage, retro, and modern computing systems".  Unpack the 65816 tool chain anywhere and point
 `CALYPSI=` at it.  It has no Atari target: this tree carries its own
 board support (`src/crt_atari.s`, `src/gem4xe.scm`, `tools/mkxex.py`).
-**5.18.2 exactly** is what the workarounds are written against; a newer
-release is welcome, and `make check-cc` says which of its defects it has
-fixed (below).
+**5.19 or later** is required, and the build refuses a 5.18: the
+workarounds for what 5.19 fixed are being taken out, so a 5.18 would
+build wrong code.  `make check-cc` says which of a release's defects it
+has fixed (below).
 
 **AltirraSDL** needs one patch that is not upstream yet, for the `H:`
 device on Linux; the CPU core and debugger patches gem4xe needed were
@@ -124,7 +126,7 @@ guards is broken on purpose and the check must say so -- and where it
 can, a third view decides: the file on the disk image, the call the
 target actually made, the number the C's own sizes give.
 
-Calypsi cc65816 5.18.2 has **30 defects** this tree has met — mostly in code
+Calypsi cc65816 has **31 defects** this tree has met — mostly in code
 generation, plus two crashes in the compiler itself, a compile that never
 finishes, a refusal and a bad link — each reproduced in the vendor's own
 simulator and worked around at the source (or, for the divide flags, with

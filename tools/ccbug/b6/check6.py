@@ -20,6 +20,7 @@ CRASHES = {
     "c8_member_addr.c": ("6502", "C8 (unsigned)&s.b"),
     "c9_inline_addr.c": ("6502", "C9 inlined return take(&local)"),
     "c10_bit255.c":     ("6502", "C10 if ((x, -1) < 0), --core 6502"),
+    "c11_volatile_inc.c": ("6502", "C11 ++ of a volatile byte"),
 }
 
 
@@ -56,7 +57,7 @@ def main():
     ap.add_argument("--calypsi", action="append")
     ap.add_argument("-O", action="append")
     a = ap.parse_args()
-    cals = a.calypsi or [os.path.expanduser("~/dev/toolchains/calypsi-6502")]
+    cals = a.calypsi or [os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19")]
     opts = a.O or ["0", "2"]
     bad_fix = 0
     for cal in cals:

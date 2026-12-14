@@ -27,7 +27,7 @@ import weakref
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 TOOLS = os.path.join(ROOT, "tools", "bsp6502")
-CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 CC, AS, LN = (os.path.join(CAL, "bin", x) for x in ("cc6502", "as6502", "ln6502"))
 
 SRC = r"""
@@ -52,7 +52,7 @@ SCM = """
             (section (registers #x80) zzpage zpage))
     (memory StackPage (address (#x100 . #x1ff)) (type ram) (section stack))
     (memory Low (address (#x2000 . #x3fff)) (type rom)
-            (section veneer code switch cdata data_init_table idata reset))
+            (section veneer b6init code switch cdata data_init_table idata reset))
     (memory HiText (address (#xa000 . #xa0ff)) (type rom) (section (hicdata #xa000)))
     (memory Ram (address (#xa100 . #xbfff)) (type ram)
             (section b6keep data zdata cstack heap))
@@ -258,7 +258,9 @@ class AcrossFiles(unittest.TestCase):
     def test_same_bank_is_direct(self):
         # gb, in bank 1, calls ga__b itself
         body = self.text.split("gb__b:")[1].split(".section")[0]
-        self.assertRegex(body, r"j(sr|mp)\s+ga__b\b", body)
+        # 5.19 writes `jsr .sameBank ga__b` (a banking check that is a
+        # no-op for scattered banks)
+        self.assertRegex(body, r"j(sr|mp)\s+(\.sameBank\s+)?ga__b\b", body)
 
     def test_other_bank_through_its_own_veneer(self):
         self.assertIn("b__ga__v2:", self.text, "no veneer in bank 2 for its call to ga")

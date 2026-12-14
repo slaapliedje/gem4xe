@@ -32,7 +32,7 @@ QUAD_SIM_C = os.path.join(ROOT, "tests", "host", "quad_sim.c")
 XEM1_SIM_C = os.path.join(ROOT, "tests", "host", "xem1_sim.c")
 TABLET_SIM_C = os.path.join(ROOT, "tests", "host", "tablet_sim.c")
 GRAY = (0, 1, 3, 2)          # the quadrature phase order, one full cycle
-CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 
 
 def c_table(name="qdec"):

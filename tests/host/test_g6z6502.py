@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import m6502                            # noqa: E402
 import mkxex                            # noqa: E402
 
-CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502"))
+CAL = os.environ.get("CALYPSI6502", os.path.expanduser("~/dev/toolchains/calypsi-6502-5.19"))
 AS, LN = (os.path.join(CAL, "bin", x) for x in ("as6502", "ln6502"))
 
 STUB = """

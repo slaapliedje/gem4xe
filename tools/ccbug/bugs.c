@@ -659,7 +659,9 @@ volatile uint8_t b16_vc;                    /* VCOUNT */
 
 static WORD b16_vcount(void)
 {
-    b16_vc++;
+    uint8_t n = b16_vc;                     /* not b16_vc++: B30 */
+
+    b16_vc = (uint8_t)(n + 1);
     return b16_vc;
 }
 

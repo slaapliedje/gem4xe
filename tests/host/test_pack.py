@@ -38,7 +38,7 @@ class TestPacked(unittest.TestCase):
     def check(self, name):
         g4a = os.path.join(ROOT, "build", f"{name}.g4a")
         at_elf = os.path.join(ROOT, "build", f"{name}-at.elf")
-        cc = os.path.expanduser("~/dev/toolchains/calypsi-65816/bin/cc65816")
+        cc = os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19/bin/cc65816")
         if not os.path.exists(os.environ.get("CC65816", cc)):
             self.skipTest("Calypsi not installed")
         # make's own names for them: a path with ../ in it is not a target

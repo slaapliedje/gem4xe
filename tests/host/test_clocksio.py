@@ -19,7 +19,7 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+CALYPSI = os.environ.get("CALYPSI", os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 SIM_C = os.path.join(ROOT, "tests", "host", "clock_sim.c")
 T = datetime.datetime
 H = datetime.timedelta(hours=1)

@@ -413,7 +413,11 @@ static uint8_t prog_start(void)
     uint8_t st = prog_load(own);
 
     STATUS[13] = st;
-    STATUS[0x3E]++;                     /* programs started: test-d6 */
+    {                                   /* programs started: test-d6; */
+        uint8_t n = STATUS[0x3E];       /* not ++, which 5.19 cannot */
+                                        /* compile (tools/ccbug B30) */
+        STATUS[0x3E] = (uint8_t)(n + 1);
+    }
     if (st != CIO_OK) {
         STATUS[12] = 'H';               /* none */
         return st;

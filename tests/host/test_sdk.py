@@ -34,7 +34,7 @@ import mkg4a                                # noqa: E402
 import mksdk                                # noqa: E402
 
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 M11_APP = os.path.join(ROOT, "src", "m11_app.c")
 HELLO_SIM = os.path.join(ROOT, "tests", "host", "hello_sim.c")
 M11_G4A = os.path.join(ROOT, "build", "m11_app.g4a")

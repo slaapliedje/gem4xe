@@ -15,7 +15,7 @@ set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:-$ROOT/build/bsp6502}
 GEN=${GEN:-$ROOT/build}
-CC=${CALYPSI6502:-$HOME/dev/toolchains/calypsi-6502}/bin/cc6502
+CC=${CALYPSI6502:-$HOME/dev/toolchains/calypsi-6502-5.19}/bin/cc6502
 cd "$ROOT"
 mkdir -p "$OUT/log"
 : > "$OUT/survey.txt"

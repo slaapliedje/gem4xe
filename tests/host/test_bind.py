@@ -31,7 +31,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 GEMLIB_C = os.path.join(ROOT, "src", "app", "gemlib.c")
 GEM_H = os.path.join(ROOT, "src", "app", "gem.h")
 BIND_SIM_C = os.path.join(ROOT, "tests", "host", "bind_sim.c")

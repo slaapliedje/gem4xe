@@ -142,6 +142,7 @@ WORD  cp_rows;                  /* extensions listed */
 WORD  cp_top;                   /* the row in the first slot */
 WORD  cp_sel = -1;              /* the selected row, -1 for none */
 WORD  cp_opens;                 /* modules opened from the window */
+WORD  cp_dones;                 /* ...and come back from: a gate waits on it */
 WORD  cp_slotr[N_VIS][4];       /* each slot on the screen: x, y, w, h */
 uint32_t cp_form;               /* the form Xform_do last ran: a module's */
 
@@ -1665,6 +1666,7 @@ static void cp_openrow(WORD row)
         return;
     cp_opens++;
     cp_opencpx(cpx_row[row]);
+    cp_dones++;
     if (cp_wh >= 0) {                   /* the list back, unless it went */
         cp_findcpx();
         cp_fill();

@@ -19,7 +19,7 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 MULDIV_S = os.path.join(ROOT, "src", "sys", "muldiv.s")
 SIM_C = os.path.join(ROOT, "tests", "host", "muldiv_sim.c")
 

@@ -45,7 +45,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 CALYPSI = os.environ.get("CALYPSI",
-                         os.path.expanduser("~/dev/toolchains/calypsi-65816"))
+                         os.path.expanduser("~/dev/toolchains/calypsi-65816-5.19"))
 
 LABEL = re.compile(r"^([A-Za-z_`?][\w`?.$]*):")
 SEP = re.compile(r"^\s+sep\s+#(0x20|32)\b", re.I)
