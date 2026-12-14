@@ -85,7 +85,7 @@ void irq_sei(void);
  *   - a far ADDRESS the system answers as a number -- Malloc's LONG, a
  *     24-bit address above bank $00 -- cannot be made a pointer here.
  *     `(T *)(uint32_t)addr` compiles without a word and keeps the low 16
- *     bits, and neither farscan nor b6scan can see an explicit cast.
+ *     bits, and farscan cannot see an explicit cast.
  *
  * WHAT THIS PROMISES FOR THE KIT: its headers compile under cc6502.
  * NOTHING MORE.  How a 6502 application calls the VDI, the AES and GEMDOS

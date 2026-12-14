@@ -835,7 +835,7 @@ static void set_text(GEMTREE t, WORD ob, char *s)
 }
 
 #ifdef __CALYPSI_TARGET_6502__
-/* 0, and volatile: cc6502 5.18 passed dialog's own t on to form_center
+/* 0, and volatile: cc6502 5.18 and 5.19 pass dialog's own t on to form_center
  * with _Zp still its scratch (b6asm found it; src/aes/objc.c's ob_zero
  * is the same cure).  A value it must compute stays in the register. */
 static volatile uint8_t fj_zero;

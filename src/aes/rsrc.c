@@ -293,7 +293,6 @@ void rs_fixit(uint32_t base)
         BITBLK  bb;
         uint8_t raw[RSZ_ICONBLK];
     } r;
-    OBJECT *np;
 
     hdr_get(base, &h);
     swap_words(&h, sizeof h / 2);
@@ -322,10 +321,7 @@ void rs_fixit(uint32_t base)
         far_get(r.raw, at, RSZ_OBJECT);
         swap_words(r.raw, RSZ_OBJECT / 2);
         swap_long((uint16_t *)&r.o.ob_spec);
-        np = &r.o;                      /* a pointer first: cc6502 crashes on
-                                         * (uint16_t)&r.o, a member's address
-                                         * as a number (docs/6502.md) */
-        rs_obfix(OB_NEAR(np), 0);       /* the near copy: a bank-zero tree */
+        rs_obfix(OB_NEAR(&r.o), 0);     /* the near copy: a bank-zero tree */
         switch (r.o.ob_type & 0xFF) {
         case G_BOX:
         case G_IBOX:

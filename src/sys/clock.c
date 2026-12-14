@@ -169,8 +169,7 @@ static uint8_t looks_like_rtc(uint16_t addr)
 {
     volatile uint8_t *p = (volatile uint8_t *)addr;
 
-    if (*p & (0xFFu ^ RTC_IN))          /* no byte cast: cc6502 widens one
-                                         * signed (tools/bsp6502/b6scan.py) */
+    if (*p & (0xFFu ^ RTC_IN))
         return 0;
     if (addr == RTC_U1MB && *p == *(volatile uint8_t *)PIA_PACTL)
         return 0;                               /* the PIA, mirrored */
@@ -286,8 +285,7 @@ static uint8_t month_days(uint16_t month, uint16_t year)
 }
 
 /* c moved on by n seconds, n up to SIO_REASK: a day at most, carried
- * through the month and the year.  16-bit sums: the 6502's Calypsi keeps
- * the wrong byte of a 32-bit value cast to a byte (cc6502 #93). */
+ * through the month and the year, in 16-bit sums. */
 static void clock_add(CLOCK *c, uint16_t n)
 {
     uint16_t t = (uint16_t)(c->second + n);

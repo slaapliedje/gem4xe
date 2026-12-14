@@ -15,9 +15,9 @@ Two programs are built out of the copy:
     `make test-p6m` loads and runs on the emulated machine.  So what the
     kit builds is the program already proven to work.
 
-A program that multiplies two 16-bit values into 32 bits must link:
-bankasm sends that product to b6_mul16to32 (cc6502's own swaps bytes),
-so the kit must carry it.  Before it did, such a program failed to link.
+A program that multiplies two 16-bit values into 32 bits must link, to
+the compiler's own _Mul16to32: right since Calypsi 5.19 (5.18 swapped
+its bytes, and the kit carried a multiply of its own until then).
 
 And the kit's bank check must refuse a wrong call between banks: a copy
 of the example whose call into another bank skips bankasm is a failed
@@ -81,8 +81,7 @@ class TestTheKitBuildsForThe6502(unittest.TestCase):
 
     def test_a_32_bit_product_links(self):
         """(uint32_t)a * b of two 16-bit values: the compiler calls
-        _Mul16to32, bankasm renames it b6_mul16to32 (tools/bsp6502/
-        bankasm.py, RUNTIME_FIX), and the kit must hold that routine."""
+        _Mul16to32, and the runtime's own is linked (5.19 fixed it)."""
         with open(os.path.join(self.kit, "mul.c"), "w") as f:
             f.write("#include <stdint.h>\n"
                     "volatile uint16_t ma = 9, mb = 40;\n"
@@ -92,7 +91,8 @@ class TestTheKitBuildsForThe6502(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
         with open(os.path.join(self.kit, "build", "6502", "mul.map"), errors="replace") as f:
             m = f.read()
-        self.assertIn("b6_mul16to32", m, "the product goes through the kit's own multiply")
+        self.assertIn("_Mul16to32", m, "the product goes through the runtime's multiply")
+        self.assertNotIn("b6_mul16to32", m, "no multiply of the kit's own")
 
     def test_a_wrong_call_between_banks_is_refused(self):
         """bankcheck's half of the promise: one of bankasm's veneer calls

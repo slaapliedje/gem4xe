@@ -268,8 +268,7 @@ typedef void   *GEMADDR;
 #define FMOVE(T, d, s)   do { T fm_; fa_get(&fm_, (s), (UWORD)sizeof(T));      \
                               fa_put((d), &fm_, (UWORD)sizeof(T)); } while (0)
 #define FA_TY_(T, f)     __typeof__(((T *)0)->f)
-/* By the field's type, not one 32-bit read cast down: cc6502 5.18's
- * (uint8_t) of a 32-bit value keeps bits 8-15 (tools/bsp6502/b6scan.py). */
+/* By the field's type: a byte field is one byte read, not four. */
 #define FGET(T, p, f) _Generic((((T *)0)->f),                               \
     char: (char)fa_rd8(FFLD(T, p, f)),                                      \
     signed char: (signed char)fa_rd8(FFLD(T, p, f)),                        \
@@ -290,17 +289,13 @@ typedef void   *GEMADDR;
     default: (T)fa_rd16(p))
 #define FNEXT(T, p)       ((p) += (uint32_t)sizeof(T), FDEREF(T, (p) - (uint32_t)sizeof(T)))
 #define FAT(T, p, i)      FDEREF(T, FIDX(T, p, i))
-/* The value stored into a T first: cc6502 5.18 widens a computed byte
- * cast wrongly when it is passed on as it is (tools/bsp6502/b6scan.py). */
+/* The value converted to a T first, then written at T's width. */
 #define FPUT(T, p, i, v)                                                    \
     ({ T fp_ = (v);                                                         \
        sizeof(T) == 4 ? fa_wr32(FIDX(T, p, i), (uint32_t)fp_)               \
        : sizeof(T) == 2 ? fa_wr16(FIDX(T, p, i), (uint16_t)fp_)             \
        : fa_wr8(FIDX(T, p, i), (uint8_t)fp_); })
-/* One statement expression, the address taken before the pointer moves:
- * as (FPUT(...), p += n), cc6502 5.18 computed p + n FIRST and wrote
- * there -- the comma's order lost with a statement expression on its left
- * -- which put every FNODE the desktop copied one byte along. */
+/* Write v at p and move p past it, in one statement expression. */
 #define FPUTN(T, p, v)                                                      \
     ({ T fn_v = (v); uint32_t fn_a = (uint32_t)(p);                         \
        (p) = fn_a + (uint32_t)sizeof(T);                                    \

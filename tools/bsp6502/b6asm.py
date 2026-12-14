@@ -3,7 +3,7 @@
 argument register still holding the compiler's own scratch (docs/6502.md,
 step 4e).
 
-Calypsi cc6502 5.18 passes a function's first arguments in _Zp, _Zp+2 ...
+Calypsi cc6502 (5.18, and 5.19 still) passes a function's first arguments in _Zp, _Zp+2 ...
 and puts the address of a local on the C stack with
 
         ldx  #_Zp+k          ; where _LoadVspEA leaves the address
@@ -21,14 +21,6 @@ took them to be there still: _Zp was the scratch, and ob_sst was called
 with the last address spilled as its tree.  It read a junk object and,
 whenever the junk's flags said INDIRECT, followed a junk spec into a bank
 that does not exist (src/sys6502/farmem6502.c's far_bad stops there now).
-
-And THE RUNTIME'S _Mul16to32, which returns a 16 x 16 -> 32 product with
-its two low bytes swapped (Calypsi 5.18: 9 * 40 is $6801; the VDI's far
-form rows and workstation records, the AES's mul_div).  bankasm.py sends
-every banked call to src/sys6502/mul6502.s's b6_mul16to32; a reference
-to the runtime's left in the rewritten assembly (build/b6502/*asm/*.b.s)
-or in a resident object (build/b6502/res/*.o, which bankasm never sees)
-is reported.
 
 So: a call reached while an argument register (_Zp .. _Zp+7) last held a
 _LoadVspEA scratch address that went to the C stack, with no store to the
@@ -161,22 +153,6 @@ def self_test():
     return 1 if fails else 0
 
 
-BAD_RUNTIME = ("_Mul16to32",)
-
-
-def runtime_refs(root=ROOT):
-    """(file, symbol) for every reference to a runtime helper that is wrong."""
-    out = []
-    for f in sorted(glob.glob(os.path.join(root, "build", "b6502", "*asm", "*.b.s"))
-                    + glob.glob(os.path.join(root, "build", "b6502", "p6m", "basm", "*.b.s"))):
-        text = open(f, errors="replace").read()
-        out += [(f, sym) for sym in BAD_RUNTIME if re.search(r"(?<![\w`])" + sym + r"(?![\w`])", text)]
-    for f in sorted(glob.glob(os.path.join(root, "build", "b6502", "res", "*.o"))):
-        data = open(f, "rb").read()
-        out += [(f, sym) for sym in BAD_RUNTIME if sym.encode() + b"\0" in data]
-    return out
-
-
 def main(argv):
     if "--self-test" in argv:
         return self_test()
@@ -194,14 +170,9 @@ def main(argv):
             print(f"{os.path.relpath(f, ROOT)}:{line}: {func} calls {callee} with {regs} "
                   f"still the compiler's scratch, spilled -- not its argument")
             found += 1
-    bad = runtime_refs() if len(argv) == 1 else []
-    for f, sym in bad:
-        print(f"{os.path.relpath(f, ROOT)}: calls the runtime's {sym}, which is wrong "
-              f"(src/sys6502/mul6502.s; bankasm.py renames it in banked code)")
     st = self_test() if found == 0 else 0
-    print(f"b6asm: {len(files)} files, {found} call(s) with a scratch argument, "
-          f"{len(bad)} reference(s) to a runtime helper that is wrong")
-    return 1 if found or bad or st else 0
+    print(f"b6asm: {len(files)} files, {found} call(s) with a scratch argument")
+    return 1 if found or st else 0
 
 
 if __name__ == "__main__":

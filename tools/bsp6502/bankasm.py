@@ -210,20 +210,6 @@ def read_source(path):
     return [ln for ln in open(path).read().splitlines() if not ln.lstrip().startswith(";")]
 
 
-# THE RUNTIME'S HELPERS THAT ARE WRONG, and gem4xe's own in their place
-# (src/sys6502/mul6502.s).  The library's _Mul16to32 returns the product
-# with its two low bytes swapped (Calypsi 5.18: 9 * 40 is $6801); it
-# cannot be overridden at the link, because integer.o comes in for _Mul32
-# anyway and brings its own, so every call is sent to the other name here.
-# tools/bsp6502/b6asm.py refuses any call to the runtime's left in a build.
-RUNTIME_FIX = {"_Mul16to32": "b6_mul16to32"}
-FIX_TOKEN = re.compile(r"(?<![\w`])(" + "|".join(RUNTIME_FIX) + r")(?![\w`])")
-
-
-def runtime_fixes(lines):
-    return [FIX_TOKEN.sub(lambda m: RUNTIME_FIX[m.group(1)], ln) for ln in lines]
-
-
 # --fast-frames (speed 4): cc6502's frame and stack helpers sent to
 # src/sys6502/enter6502.s's, which move _Vsp without holding interrupts
 # off and save the pseudo-registers in an unrolled run.  A build that asks
@@ -310,7 +296,7 @@ def main(argv):
     tramp = argv[argv.index("--trampoline") + 1] if "--trampoline" in argv else "_bcall"
     banks, _ = parse_banks(argv[3:])
     ext = read_index(argv[argv.index("--index") + 1]) if "--index" in argv else {}
-    lines = bank_data(runtime_fixes(quoted_names(read_source(src))), banks)
+    lines = bank_data(quoted_names(read_source(src)), banks)
     if "--fast-frames" in argv:
         lines = fast_frames(lines)
     if "--switch-in-bank" in argv:

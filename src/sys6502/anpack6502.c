@@ -23,7 +23,7 @@ TINY uint8_t pr_lm, pr_rm, pr_x1, pr_y1, pr_x0, pr_y0;
 void an_pack6_c(void)
 {
     const uint8_t *sr = (const uint8_t *)(uint16_t)ap_sr;
-    uint8_t bank = (uint8_t)(ap_sr >> 16);      /* stored: b6scan's fault B */
+    uint8_t bank = (uint8_t)(ap_sr >> 16);
     uint8_t far = bank != 0;                    /* a face in a PORTB bank */
     const int16_t *chars = (const int16_t *)ap_chars;
     uint8_t *buf = (uint8_t *)ap_buf;

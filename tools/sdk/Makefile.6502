@@ -40,17 +40,13 @@
 # because only one runs at a time.  Your data is 9.5 KB less the stack
 # (STACK, 1 KB); a big table belongs in far memory (Malloc and fa_*).
 #
-# THREE SCANS of cc6502 5.18's own defects, which are ordinary C shapes
-# (doc/ccbug6.md):
+# ONE SCAN of a cc6502 defect 5.19 still has, an ordinary C shape
+# (doc/ccbug6.md, C4):
 #
-#   make -f Makefile.6502 scan    b6scan: a byte the compiler widens wrong
-#                                 (needs clang on PATH); b6asm: a call
-#                                 whose argument shares the compiler's
-#                                 scratch, or a runtime helper that is
-#                                 wrong (the 16x16 multiply)
+#   make -f Makefile.6502 scan    b6asm: a call whose argument shares
+#                                 the compiler's scratch
 #
-# Run it on new code.  Both have found real bugs in gem4xe that no test
-# had.
+# Run it on new code.  It found real bugs in gem4xe that no test had.
 #
 # THE C LIBRARY is Calypsi's clib-6502.a.  The 65C816 kit swaps in
 # lib/clib.c for the str*/mem* functions because Calypsi's come from
@@ -83,10 +79,7 @@ SRC_$(APPU)  := $(APP)
 SRC_gemlib   := lib/gemlib.c
 $(foreach s,$(SRCS),$(eval SRC_$(basename $(notdir $(s))) := $(s)))
 
-# mul6502.o: b6_mul16to32, where bankasm sends a 16 x 16 -> 32 product
-# (cc6502's own _Mul16to32 swaps its bytes); unused, the link drops it
-RUNTIME = $(B)/crt6502m.o $(B)/gemabi6502.o $(B)/farm6502.o $(B)/enter6502.o \
-          $(B)/mul6502.o
+RUNTIME = $(B)/crt6502m.o $(B)/gemabi6502.o $(B)/farm6502.o $(B)/enter6502.o
 OBJS    = $(RUNTIME) $(UNITS:%=$(B)/bank/%.o)
 
 all: $(NAME).g6a
@@ -124,7 +117,6 @@ $(NAME).g6a: $(B)/$(NAME).elf
 	python3 tools/bsp6502/mkxex6502.py --g6a --pack $< $@
 
 scan: $(UNITS:%=$(B)/bank/%.o)
-	python3 tools/bsp6502/b6scan.py --root . $(APP) $(SRCS)
 	python3 tools/bsp6502/b6asm.py $(UNITS:%=$(B)/basm/%.b.s)
 
 clean:

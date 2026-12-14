@@ -99,8 +99,7 @@ static LONG cp6_load(WORD i, WORD on)
  * has no CPXFILE (the 65C816's AES names and reads them, src/aes/shel.c),
  * so a read and a write are Fopen and Fcreate in the directory the panel
  * runs in, which is its own; the rest -- reload, rename, find -- is not
- * here.  A function, called by the name: a macro answering -1 made
- * cc6502 5.18 emit BIT #255, a 65C02 instruction, and stop. */
+ * here. */
 static LONG cp6_cpxfile(WORD op, WORD n, const char *name, void *buf)
 {
     LONG h, r;

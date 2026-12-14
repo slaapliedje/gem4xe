@@ -91,9 +91,7 @@ static uint8_t same(const uint8_t *a, const uint8_t *b, uint16_t n)
 /* $0605's bits (the head of the file) */
 static uint8_t fields(uint32_t a2, uint32_t a5)
 {
-    uint8_t ok = 0x1F, d, i;         /* each failure clears its bit: with
-                                     * plain constants, as a (uint8_t)~bit
-                                     * sign-extends in cc6502 (b6scan) */
+    uint8_t ok = 0x1F, d, i;         /* each failure clears its bit */
     uint32_t end, at;
     char s[24];
 
@@ -260,10 +258,6 @@ int main(void)
             far_write8(a5 + (uint32_t)k * 0x4000UL, (uint8_t)(0xC0 + k));
         for (k = 0; k < 5; k++) {
             uint8_t v = far_read8(a5 + (uint32_t)k * 0x4000UL);
-            /* in a variable first: cc6502 5.18 SIGN-extends a byte cast
-             * widened straight back to int -- (uint8_t)(0xC0 + k) compared
-             * as -64 + k, and this check failed with every piece right
-             * (docs/6502.md, "cc6502's byte cast") */
             uint8_t want = (uint8_t)(0xC0 + k);
 
             ADDRS[32 + k] = v;          /* what each piece read back, $0660 */

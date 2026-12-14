@@ -12,8 +12,7 @@
  * main is only what must be resident: the context made in the frame
  * every later switch parks from below (ctx_init takes the caller's
  * stack), and the wait.  The rest of the start is in a6_tree.c's bank,
- * because resident memory had not the room for cc6502's corrected
- * multiply (src/sys6502/mul6502.s, step 4e).
+ * because resident memory was short (step 4e).
  *
  * STATUS at $0600: 'A' '6' as it starts, 'K' at $0602 when done, how far
  * it got at $0603; the screen at $0605, 'V' the VBXE and 'A' ANTIC (step

@@ -532,11 +532,10 @@ VBXE -- with `Makefile.6502`, into a `.G6A`:
     make -f Makefile.6502                       example/hello.c  ->  hello.g6a
     make -f Makefile.6502 APP=mine.c SRCS="draw.c io.c"
     make -f Makefile.6502 APP=mine.c BANK_draw=3
-    make -f Makefile.6502 scan                  the compiler's known defects, looked for
+    make -f Makefile.6502 scan                  a compiler defect that is still there, looked for
 
 You need **Calypsi for the 6502** (`cc6502`, `as6502`, `ln6502`) 5.19 or later,
-in `~/dev/toolchains/calypsi-6502` or named by `CALYPSI6`.  `scan` also
-needs `clang` on your `PATH`.
+in `~/dev/toolchains/calypsi-6502` or named by `CALYPSI6`.
 
 What is the same: `include/gem.h` and `lib/gemlib.c`, the calls, and
 the rule that a tree or a string the AES reads in place is near.  Far
@@ -557,10 +556,11 @@ What differs (the top of `Makefile.6502` says it at length):
 - **Your data, the heap and the C stack** share 9.5 KB in the RAM under
   the OS ROM (`lib6502/gemappm6502.scm`); `STACK` (1024) is the stack's
   share.  A big table goes in far memory.
-- **Run `scan` on new code.**  cc6502 has defects of its own --
-  byte casts that widen wrong, a 16x16 multiply with its bytes swapped,
-  an argument that shares the compiler's scratch (`doc/ccbug6.md`) --
-  and each one is a silently wrong answer.
+- **Run `scan` on new code.**  cc6502 5.19 still calls a function with
+  an argument that shares the compiler's scratch when the caller
+  forwards its own parameters beside the address of a local
+  (`doc/ccbug6.md`, C4): a silently wrong argument.  5.19 fixed the
+  byte casts and the 16x16 multiply.
 
 A `.G6A` is a program: the desktop runs one from its icon.  The 6502
 desktop disk is MyDOS, with no folders, so give a bare name:

@@ -3230,9 +3230,7 @@ static void esc_menu(void)
         const WORD *m = &ptsin[MI_AT + i * MI_WORDS];
         WORD x = m[0], y = m[1], w = m[2], h = m[3], st = m[4], top = m[5];
         /* m[6], m[7]: the address's low word, then its high -- its four
-         * bytes in order, read as one.  Put together from the two words,
-         * cc6502 5.18 read m[6] twice once far_strget took the address
-         * (a $80768076 stop; tools/ccbug/b6, Calypsi #95's family). */
+         * bytes in order, read as one. */
         uint32_t s = *(const uint32_t *)&m[6];
 
         {   /* the string in one far_strget, as bytes at intin's foot,

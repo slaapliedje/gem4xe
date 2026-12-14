@@ -177,8 +177,6 @@ uint32_t win_far(uint32_t a, uint8_t bank)
 
     if (a < 0x4000u || a >= 0x8000u || bank < b6_far_base)
         return a;
-    /* bytes STORED, then widened: cc6502 5.18 sign-extends a computed
-     * byte that is cast and widened in one expression (b6scan) */
     i = (uint8_t)(bank - b6_far_base);
     k = (uint8_t)(i >> 2);
     k++;

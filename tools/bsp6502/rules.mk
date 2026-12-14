@@ -52,7 +52,7 @@ BANKS6     = --bank vdi_a=1 --bank vdi_b=2 --bank vdi_c=3 --bank dev=4 --bank an
 V6_RES     = $(B6)/res/v6_vdi.o $(B6)/res/stub6502.o $(B6)/res/ciostub6502.o $(B6)/res/irqstub6502.o $(B6)/res/v6stub.o $(B6)/res/anpack6502.o \
              $(B6)/res/muldiv6502.o $(B6)/res/font6x6.o \
              $(B6)/res/bank6502.o \
-             $(B6)/res/v6farmem6502.o $(B6)/res/far6502s.o $(B6)/res/antic6502s.o $(B6)/res/gemdata.o $(B6)/res/mul6502s.o $(B6)/res/enter6502s.o
+             $(B6)/res/v6farmem6502.o $(B6)/res/far6502s.o $(B6)/res/antic6502s.o $(B6)/res/gemdata.o $(B6)/res/enter6502s.o
 V6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf v6tree
 V6_PRE     = $(V6_UNITS:%=$(B6)/pre/%.o)
 V6_BANK    = $(V6_UNITS:%=$(B6)/bank/%.o)
@@ -147,7 +147,7 @@ A6_RES     = $(B6)/res/a6_aes.o $(B6)/res/stub6502.o $(B6)/res/anpack6502.o \
              $(B6)/res/muldiv6502.o $(B6)/res/font6x6.o \
              $(B6)/res/bank6502.o \
              $(B6)/res/a6farmem6502.o $(B6)/res/far6502s.o $(B6)/res/antic6502s.o $(B6)/res/gemdata.o $(B6)/res/ctx6502s.o \
-             $(B6)/res/irq6502s.o $(B6)/res/mul6502s.o $(B6)/res/gate6502s.o $(B6)/res/cio6502s.o $(B6)/res/enter6502s.o \
+             $(B6)/res/irq6502s.o $(B6)/res/gate6502s.o $(B6)/res/cio6502s.o $(B6)/res/enter6502s.o \
              $(B6)/res/g6z6502.o
 A6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf wind menu event ctrl proc appl grlib form a6tree a6ctx a6irq a6evt a6cio a6cfg abi abistub rsrc alert gemdos dos con clock dev_vbxe vbxe vbfont
 A6_PRE     = $(A6_UNITS:%=$(B6)/pre/%.o)
@@ -547,10 +547,8 @@ build/cpanel6.g6a: build/cpanel6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
 FJ6        = $(B6)/fj6
 FJ6_BANKS  = --bank pb1=1 --bank pb2=2 --bank pb3=3
 FJ6_UNITS  = fujinet fujicmd gemlib
-# b6_mul16to32 (src/sys6502/mul6502.s) for the 32-bit products bankasm
-# sends there: the runtime's own swaps two bytes.
 FJ6_OBJ    = $(P6M)/crt6502m.o $(P6M)/gemabi6502.o $(P6M)/farm6502.o $(P6M)/enter6502.o \
-             $(B6)/res/mul6502s.o $(FJ6_UNITS:%=$(FJ6)/bank/%.o)
+             $(FJ6_UNITS:%=$(FJ6)/bank/%.o)
 FJ6_DEPS   = src/apps/fujinet.c src/apps/fujicmd.c src/apps/fujicmd.h \
              src/app/gemlib.c src/app/gem.h src/portab.h build/fujirsc.h
 $(FJ6)/w/fujinet.c: ; @mkdir -p $(dir $@); printf '#pragma clang section text="pb1"\n#include "../../../../src/apps/fujinet.c"\n' > $@
@@ -595,7 +593,8 @@ test-fuji6: build/a6d-fboot.atr build/a6d-fuji.atr
 .PHONY: test-fuji6
 
 # cc6502's generated assembly, for a call made with a scratch argument
-# (tools/bsp6502/b6asm.py): every banked unit's, so the programs first.
+# (tools/bsp6502/b6asm.py; Calypsi 5.19 still does it): every banked
+# unit's, so the programs first.
 b6asm: build/a6.elf build/v6.elf build/c6.elf build/i6.elf build/p6mprog.elf build/fujinet6.elf
 	python3 tools/bsp6502/b6asm.py
 
@@ -743,9 +742,6 @@ $(B6)/res/gate6502s.o: src/sys6502/gate6502.s
 	@mkdir -p $(dir $@)
 	$(AS6) --core 6502 $< -o $@
 $(B6)/res/far6502s.o: src/sys6502/far6502.s
-	@mkdir -p $(dir $@)
-	$(AS6) --core 6502 $< -o $@
-$(B6)/res/mul6502s.o: src/sys6502/mul6502.s
 	@mkdir -p $(dir $@)
 	$(AS6) --core 6502 $< -o $@
 $(B6)/res/irq6502s.o: src/sys6502/irq6502.s

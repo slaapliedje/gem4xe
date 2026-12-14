@@ -11,7 +11,7 @@
 ;;; not let an object override the library's enter.o and stack.o (its
 ;;; own members are resolved inside the archive), so
 ;;; tools/bsp6502/bankasm.py --fast-frames sends every call in a
-;;; compiled file here, as it sends _Mul16to32 to mul6502.s.  The
+;;; compiled file here.  The
 ;;; library's own code keeps the library's.
 ;;;
 ;;; Two things are faster:
