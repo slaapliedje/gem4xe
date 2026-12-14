@@ -8,14 +8,19 @@ one (B20) in what the LINKER placed — each reproduced from a shape
 lifted out of gem4xe or out of the vendor's own C library, each with the
 shape the sources use instead.
 
-**Four are fixed upstream and the tree now builds with 5.18.2**, which is
-what `~/dev/toolchains/calypsi-65816` points at: both **B5** shapes,
-**B13**, **B14** and **B15** are gone (B15 and B5 in 5.18.1, B13 and B14
-in 5.18.2, after upstream issue #88).  **B1 is NOT fixed** -- it read as
-fixed for a day because the reproducer hid it; see its entry.  `check-cc` reports them as
-`FIXED upstream` and keeps running their workaround shapes, because the
-README promises "Calypsi 5.18+" and anyone still on 5.18 must get right
-answers.  The workarounds stay in the sources for the same reason. `make check-cc` builds `bugs.c` with the
+**The tree builds with Calypsi 5.19** (`CALYPSI` in the Makefile), which
+fixes **B1, B3, B4, B8, B9, B10, B12, B16, B18, B21, B28 and B29**, each
+measured as wrong on 5.18.2 and right on 5.19 at -O0, -O1 and -O2 (B9's
+nine qscan shapes and B12's constant shifts in the simulator too; B5,
+B13, B14 and B15 went in 5.18.1/5.18.2).  **Still present in 5.19: B2,
+B6, B7, B11, B20, B22, B23, B26, B27**, and **B30**, new in 5.18.6 (an
+internal error; Calypsi #109).  B17 and B24 have no reproducer here.  A
+rule below for a fixed bug is marked *(5.19: fixed)*: new code need not
+follow it, and code already written to it is left as it is -- it is
+correct C.  What went with 5.18: qscan's B9 rule and `asr()`.  What
+stays: mscan's B16 and B21 checks, which read the build's assembly and
+answer nothing on 5.19, as guards.  `check-cc` still runs every
+workaround shape. `make check-cc` builds `bugs.c` with the
 vendor's minimal linker script and C library, runs it under `db65816`, and
 reads the results back; `b6.c`, `b11.c` and `b22.c`, which the compiler cannot get
 through, are compiled on their own and the outcome read from the compiler,
@@ -88,15 +93,15 @@ exposed B1's reproducer as lying.
 
 What the sources do, in one line each. The reasons follow.
 
-1. **Never `stackarray[var] + operand` in one expression.** Read the element
+1. *(5.19: fixed)* **Never `stackarray[var] + operand` in one expression.** Read the element
    into a scalar first.
 2. **Never trust the flags after `/` or `%`.** The build links
    `src/sys/div16.s` with `--override _Div16 --override _Mod16`; without it,
    `if (a / b)` and `a % b == 0` are wrong.
-3. **Never `*out = c ? a : b` in a `static` function.** Return the value.
-4. **Never `(int8_t)` an expression derived from a 32-bit value.** Go through
+3. *(5.19: fixed)* **Never `*out = c ? a : b` in a `static` function.** Return the value.
+4. *(5.19: fixed)* **Never `(int8_t)` an expression derived from a 32-bit value.** Go through
    a `WORD` (or `int8_t`) local.
-5. **Never shift, double, increment or decrement a 16-bit load through a
+5. *(5.19: fixed)* **Never shift, double, increment or decrement a 16-bit load through a
    local pointer in the same expression.** `wd = p->field; stride = wd * 2;`,
    not `stride = p->field * 2;`; `len = p->len; n = len - 1;`, not
    `n = p->len - 1;`.
@@ -107,42 +112,42 @@ What the sources do, in one line each. The reasons follow.
 7. **Never `sizeof` a struct where an integer constant expression is
    required** — an enum, an array bound, `_Static_assert`. It is padded
    there and not in the code. Write the byte count out (`BCB_SIZE`).
-8. **Never narrow arithmetic into a `char` local on one path of a
+8. *(5.19: fixed)* **Never narrow arithmetic into a `char` local on one path of a
    conditional and store the local after the join.** Hold the character
    in a `WORD` and narrow it once, at the store.
-9. **Never `got = c ? a : b` on a local whose address another path passes
+9. *(5.19: fixed)* **Never `got = c ? a : b` on a local whose address another path passes
    to a call.** Test the condition, `break` or return on it, then assign
    plainly.
-10. **Never clamp a parameter back into itself in a `static` function.**
+10. *(5.19: fixed)* **Never clamp a parameter back into itself in a `static` function.**
     `WORD cx = gx > n ? n : gx;` into a fresh local, then use `cx`.
 11. **Never assign a struct of more than 8 bytes between a near object and
     a far one.** Copy it byte by byte (`fn_copy`, src/desk/deskwin.c), or
     keep both sides far — far-to-far copies of any size compile.
-12. **Never right-shift a signed 16-bit value.** Shift an unsigned copy
-    (`(UWORD)v >> n`) when it cannot be negative, and use `asr()`
-    (src/vdi/vdi.c) when it can. A shift by one emits a plain `lsr`, which
+12. *(5.19: fixed)* **Never right-shift a signed 16-bit value.** Shift an unsigned copy
+    (`(UWORD)v >> n`) when it cannot be negative, and floor-divide by
+    hand when it can. A shift by one emits a plain `lsr`, which
     is right only for a non-negative value; by more than one the value is
     mangled outright, positive or negative.
-13. **Never combine two elements of the same array in one expression**
+13. *(5.19: fixed)* **Never combine two elements of the same array in one expression**
     when either index is computed. `q = pt[j]; dx = pt[0] - q;`, not
     `dx = pt[0] - pt[i * inc * 2];` — B1 again, and it reaches pointer
     parameters, not only stack arrays.
-14. **Never index an array from a pointer into its middle with a
+14. *(5.19: fixed)* **Never index an array from a pointer into its middle with a
     negative index.** Pass the base and an index, so that every subscript
     is non-negative: `draw_arrow(pt, n, (n-1)*2, -1)`, not
     `draw_arrow(&pt[(n-1)*2], n, -1)` with `pt[-2]` inside.
-15. **Never write `P->a = P->b OP e` (or `P[i] = P[j] OP e`) through a
+15. *(5.19: fixed)* **Never write `P->a = P->b OP e` (or `P[i] = P[j] OP e`) through a
     near pointer.** `s = P->b; P->a = (WORD)(s OP e);` -- the member on
     the left of the operator goes through a scalar. Rules 1 and 13 are
     this rule's two earlier sightings; this is the exact trigger, and it
     is what breaks `fdopen` in the vendor's own C library.
-16. **Never spin on a byte.** A poll such as `while (VCOUNT < line) ;`
+16. *(5.19: fixed)* **Never spin on a byte.** A poll such as `while (VCOUNT < line) ;`
     reads the byte into a word first -- `while (vcount() < line) ;` with
     `static uint16_t vcount(void) { return VCOUNT; }` -- so that the
     compare is a 16-bit one. At -O2 the byte compare's width switch can
     land before the loop's back edge, and the second pass runs 8-bit code
     as 16-bit.
-17. **Never `dst[n++] = (uint8_t)*s++` through a FAR pointer in a loop.**
+17. *(5.19: fixed)* **Never `dst[n++] = (uint8_t)*s++` through a FAR pointer in a loop.**
     Read the byte into a local first (`char c = *s++; ... (uint8_t)c`),
     or index (`s[n]`), or drop the cast. With the cast, the increment and
     the far read in one expression the compiler never finishes -- it is
@@ -522,8 +527,8 @@ compiled alone at -O0 and -O2:
 Not every instance fails -- `(uint8_t)(c == 1)` into an address-taken
 byte compiled right, and so did `src/aes/ctrl.c`'s `gr_slidebox(...,
 cpt == W_VELEV)` -- so what decides it is not all known, and the scan
-is conservative.  **`qscan.py` refuses the shape** (`make qscan`, in the
-suite): per function, the variables whose address is taken, and any
+is conservative.  **`qscan.py` refused the shape** until 5.19 fixed it
+(`make qscan`, in the suite): per function, the variables whose address is taken, and any
 assignment or initialiser of one with a join in its value; its self-test
 holds seven wrong shapes found and five right ones not.  The product had
 one, the ctrl.c call, rewritten.  `bugs.c`'s `b9m_bug` is the reduced
@@ -666,7 +671,7 @@ it pass and close the ticket.**  Keep `-900 >> 3` out of the report too:
 right-shifting a negative value is implementation-defined, and the bug does
 not need it.
 
-    static WORD asr(WORD v, WORD n)     /* src/vdi/vdi.c */
+    static WORD asr(WORD v, WORD n)     /* src/vdi/vdi.c until 5.19 */
     {
         if (v >= 0)
             return (WORD)((UWORD)v >> n);
@@ -1526,3 +1531,17 @@ shape the source uses instead: sizeof arithmetic, since `p_msgs` is the
 record's last word -- `sizeof(PROC) - sizeof(CTX) - 2` in code, the same
 reckoning the record was copied with (and in code, not in a constant
 expression, which is B7's other number).
+
+## B30 — `++` of a volatile byte is an internal error
+
+    volatile unsigned char vc;
+    void f(void) { vc++; }
+
+    internal error: ... CGHelpers.hs:(849,11) ... Non-exhaustive patterns
+
+New in 5.18.6 and still in 5.19 (5.18.4 compiles it); cc6502 too (C11).
+Every `-O` with the small data model; `--data-model=large` compiles.
+`++vc`, `vc--` and `vc = vc + 1` do the same.  Reported as Calypsi #109.
+The shape the sources use instead: `uint8_t n = vc; vc = n + 1;`
+(src/a6_evt.c's programs-started count).  `b30_volatile_inc.c` is
+compiled on its own and `check-cc` reads the outcome.

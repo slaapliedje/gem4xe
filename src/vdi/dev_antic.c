@@ -778,7 +778,7 @@ void dev_read_row(WORD y, uint8_t *px)
 
 WORD dev_row_pixel(const uint8_t *px, WORD x)
 {
-    uint8_t b = px[(UWORD)x >> 3];      /* unsigned: see asr() */
+    uint8_t b = px[(UWORD)x >> 3];      /* unsigned: an index */
     return (WORD)((b >> (7 - (x & 7))) & 1);
 }
 

@@ -24,34 +24,9 @@ the generated code cannot tell the bug from a near pointer widened on
 purpose, which is `sta lo; stz hi` too.  The fix is a cast that makes
 the arms' types agree, or an if.
 
-B9, THE SECOND RULE: a scalar whose address is taken anywhere in a
-function, given the value of a JOIN -- a ?:, !, && or ||, a comparison --
-gets the wrong value, at every -O, -O0 included (README, B9).  The arms
-leave the value in X and the store takes A:
-
-    gt = app ? 2 : 4;   take(&gt);       ldx ##4 / ldx ##2 ... sta gt
-
-Local, parameter, static or global alike; before, after or beside the
-&; with the join inside the value too -- (c ? 2 : 4) + 1, f(c ? 2 : 4),
-t |= c ? 8 : 0.  A struct field, an array element, and a variable whose
-address is not taken compile right, so the rule is per function and per
-variable, and it is read off the source because the generated code
-cannot tell the store from a right one.  The fix is an if/else, or the
-choice made into another local first.
-
-AN INLINED FUNCTION'S RETURNS ARE A JOIN TOO (phase 138).  The panel's
-Xform_do started its text cursor on object 32443 of a 41-object form:
-
-    next = pb->xf_edit;
-    if (!next)
-        next = cp_firstedit(t);     /* return i; ... return 0; */
-    ... form_button(t, next, nc, &next);
-
--O2 inlined cp_firstedit, left its answer in 1,s, and copied `next`
-from 19,s, a slot nothing had written -- B9's own store, reached through
-a call.  So a call counts as a join when the function is defined in the
-same translation unit (a static, or an inline from a header) and has two
-returns with values, or a return whose value has a join in it.
+B9, a scalar given a join's value with its address taken, was a second
+rule until Calypsi 5.19 fixed it (tools/ccbug/README.md, B9): its nine
+shapes come out right at -O0, -O1 and -O2, where 5.18.2 got most wrong.
 
     python3 tools/ccbug/qscan.py [FILE.c ...]     (default: every src/**/*.c)
     python3 tools/ccbug/qscan.py --self-test      the shapes, found and not
@@ -209,161 +184,6 @@ def findings(tree, want_file):
     return out
 
 
-JOIN_OPS = ("&&", "||", "==", "!=", "<", ">", "<=", ">=")
-
-
-def strip(n):
-    while n.get("kind") in ("ParenExpr", "ImplicitCastExpr") and n.get("inner"):
-        n = n["inner"][0]
-    return n
-
-
-# name -> True when a call to that function is a join (b9_findings fills it
-# per translation unit: defined here, and two returns with values or a
-# return with a join in it)
-JOINY = {}
-
-
-def callee_name(n):
-    """The name of the function a CallExpr calls directly, or None."""
-    inner = n.get("inner") or [{}]
-    d = strip(inner[0])
-    if d.get("kind") != "DeclRefExpr":
-        return None
-    r = d.get("referencedDecl", {})
-    return r.get("name") if r.get("kind") == "FunctionDecl" else None
-
-
-def has_join(n):
-    k = n.get("kind")
-    if k == "ConditionalOperator" or k == "BinaryConditionalOperator":
-        return True
-    if k == "BinaryOperator" and n.get("opcode") in JOIN_OPS:
-        return True
-    if k == "UnaryOperator" and n.get("opcode") == "!":
-        return True
-    if k == "CallExpr" and JOINY.get(callee_name(n)):
-        return True
-    return any(has_join(c) for c in n.get("inner", []) if isinstance(c, dict))
-
-
-def returns_of(fn):
-    """The values of fn's return statements (not those of nested
-    blocks' lambdas -- C has none)."""
-    out = []
-
-    def walk(n):
-        if not isinstance(n, dict):
-            return
-        if n.get("kind") == "ReturnStmt" and n.get("inner"):
-            out.append(n["inner"][0])
-        for c in n.get("inner", []):
-            walk(c)
-
-    walk(fn)
-    return out
-
-
-def find_joiny(tree):
-    """JOINY for this translation unit: every function with a body, to a
-    fixed point, as one may return another's value."""
-    rets = {}
-    for n in tree.get("inner", []):
-        if n.get("kind") == "FunctionDecl" and any(
-                c.get("kind") == "CompoundStmt" for c in n.get("inner", [])):
-            rets[n.get("name")] = returns_of(n)
-    JOINY.clear()
-    for name, rs in rets.items():
-        if len(rs) >= 2:
-            JOINY[name] = True
-    changed = True
-    while changed:
-        changed = False
-        for name, rs in rets.items():
-            if not JOINY.get(name) and any(has_join(r) for r in rs):
-                JOINY[name] = True
-                changed = True
-
-
-def var_of(n):
-    """The id and name of the variable n names, or None: a scalar (not a
-    record or array) VarDecl or ParmVarDecl."""
-    n = strip(n)
-    if n.get("kind") != "DeclRefExpr":
-        return None
-    d = n.get("referencedDecl", {})
-    if d.get("kind") not in ("VarDecl", "ParmVarDecl"):
-        return None
-    t = d.get("type", {}).get("qualType", "")
-    if "[" in t or t.startswith(("struct ", "union ")):
-        return None
-    return d.get("id"), d.get("name")
-
-
-def b9_findings(tree, want_file):
-    """(line, variable) for each B9 shape in `want_file`: per function,
-    the variables whose address is taken, and the assignments to them of
-    a value with a join in it."""
-    out, last, here = [], {"file": None, "line": 0}, {"file": None, "line": 0}
-    fns = []
-    find_joiny(tree)
-
-    def bare_loc(loc):
-        if "file" in loc:
-            last["file"] = loc["file"]
-        if "line" in loc:
-            last["line"] = loc["line"]
-
-    def note(loc):
-        if not isinstance(loc, dict) or not loc:
-            return
-        if "spellingLoc" in loc or "expansionLoc" in loc:
-            bare_loc(loc.get("spellingLoc", {}))
-            bare_loc(loc.get("expansionLoc", {}))
-        else:
-            bare_loc(loc)
-        here.update(last)
-
-    def walk(n):
-        if not isinstance(n, dict):
-            return
-        note(n.get("loc"))
-        note(n.get("range", {}).get("begin"))
-        line, f = here["line"], here["file"]
-        note(n.get("range", {}).get("end"))
-        k = n.get("kind")
-        mine = f and os.path.abspath(f) == os.path.abspath(want_file)
-        body = k == "FunctionDecl" and any(
-            c.get("kind") == "CompoundStmt" for c in n.get("inner", []))
-        if body:
-            fns.append({"addr": set(), "set": []})
-        if fns:
-            ctx = fns[-1]
-            if k == "UnaryOperator" and n.get("opcode") == "&":
-                v = var_of(n["inner"][0])
-                if v:
-                    ctx["addr"].add(v[0])
-            elif k in ("BinaryOperator", "CompoundAssignOperator") and \
-                    n.get("opcode", "").endswith("=") and \
-                    n.get("opcode") not in JOIN_OPS:
-                v = var_of(n["inner"][0])
-                if v and has_join(n["inner"][1]) and mine:
-                    ctx["set"].append((line, v))
-            elif k == "VarDecl" and n.get("init") and n.get("inner"):
-                t = n.get("type", {}).get("qualType", "")
-                if "[" not in t and not t.startswith(("struct ", "union ")) \
-                        and has_join(n["inner"][0]) and mine:
-                    ctx["set"].append((line, (n.get("id"), n.get("name"))))
-        for c in n.get("inner", []):
-            walk(c)
-        if body:
-            ctx = fns.pop()
-            out.extend((ln, v[1]) for ln, v in ctx["set"] if v[0] in ctx["addr"])
-
-    walk(tree)
-    return out
-
-
 # Every directory the Makefile hands the compiler with -I.  Without
 # src/app, every application's gem.h was missing and every function in
 # it was an invalid declaration clang left the body off -- so the scan
@@ -389,7 +209,7 @@ def scan(path, inc):
     if not r.stdout.strip() or errs:
         return None, (errs or r.stderr.strip().splitlines())[:3]
     tree = json.loads(r.stdout)
-    return (findings(tree, path), b9_findings(tree, path)), None
+    return findings(tree, path), None
 
 
 def fake_dir():
@@ -428,87 +248,17 @@ void run(int c)
 """
 
 
-# B9's shapes, each measured in the vendor's simulator at -O0 and -O2
-# (README, B9): the BAD lines are found, the good ones are not.
-SELF9 = """
-extern int g, gt, tab[2];
-int two(void);
-int id(int x);
-void take(int *p);
-struct S { int a, b; };
-void takes(int *p);
-void bad(int app)
-{
-    int t, u, v, w, x;
-    t = app ? 2 : 4;                      /* B9: & below */
-    take(&t);
-    gt = app ? two() : 4;                 /* B9: a global, & below */
-    take(&gt);
-    u = !app;                             /* B9 */
-    if (g == 5) take(&u);
-    v = (app ? 2 : 4) + 1;                /* B9 */
-    take(&v);
-    w = id(app > 1);                      /* B9 */
-    take(&w);
-    app |= g ? 8 : 0;                     /* B9: a parameter */
-    take(&app);
-    int y = app && g;                     /* B9: an initialiser */
-    take(&y);
-    x = app ? 2 : 4;                      /* fine: x's address is not taken */
-    g = x;
-}
-static int first(int c) { if (c) return 7; return 0; }
-static int one(int c) { return c + 1; }
-static int pick(int c) { return c ? 2 : 4; }
-void inl(int app)
-{
-    int n, m, k, j;
-    n = first(app);                       /* B9: two returns, inlined */
-    take(&n);
-    k = pick(app);                        /* B9: a return with a join */
-    take(&k);
-    m = one(app);                         /* fine: one plain return */
-    take(&m);
-    j = first(app);                       /* fine: j's address is not taken */
-    g = j;
-}
-void good(int app)
-{
-    int t, k;
-    struct S s;
-    int a[2];
-    if (app) t = 2; else t = 4;           /* fine: no join in a value */
-    take(&t);
-    s.a = app ? 2 : 4;                    /* fine: a field */
-    takes(&s.a);
-    a[0] = app ? 2 : 4;                   /* fine: an element */
-    take(a);
-    k = app ? 2 : 4;                      /* fine: k's address is not taken */
-    g = k;
-}
-"""
-WANT9 = [11, 13, 15, 17, 19, 21, 23, 34, 36]
-
-
 def self_test(inc):
-    ok = True
-    for name, src, want in (("B27", SELF, [12, 13, 14]), ("B9", SELF9, WANT9)):
-        with tempfile.NamedTemporaryFile("w", suffix=".c", delete=False) as f:
-            f.write(src)
-            path = f.name
-        got, err = scan(path, inc)
-        os.unlink(path)
-        if got is None:
-            lines = []
-        elif name == "B27":
-            lines = sorted(ln for ln, _, _ in got[0])
-        else:
-            lines = sorted(ln for ln, _ in got[1])
-        good = lines == want
-        ok = ok and good
-        print(f"qscan self-test, {name}: found lines {lines}, want {want}: "
-              f"{'ok' if good else 'BLIND'}" + (f" ({err})" if err else ""))
-    return ok
+    with tempfile.NamedTemporaryFile("w", suffix=".c", delete=False) as f:
+        f.write(SELF)
+        path = f.name
+    got, err = scan(path, inc)
+    os.unlink(path)
+    lines = sorted(ln for ln, _, _ in got) if got is not None else []
+    want = [12, 13, 14]
+    print(f"qscan self-test, B27: found lines {lines}, want {want}: "
+          f"{'ok' if lines == want else 'BLIND'}" + (f" ({err})" if err else ""))
+    return lines == want
 
 
 def main(argv):
@@ -519,25 +269,19 @@ def main(argv):
         glob.glob(os.path.join(ROOT, "src", "**", "*.c"), recursive=True))
     if not self_test(inc):
         return 1
-    bad = bad9 = skipped = 0
+    bad = skipped = 0
     for path in files:
         got, err = scan(path, inc)
         if got is None:
             skipped += 1
             print(f"  {os.path.relpath(path, ROOT)}: not parsed ({err})")
             continue
-        for line, a, b in got[0]:
+        for line, a, b in got:
             bad += 1
             print(f"  {os.path.relpath(path, ROOT)}:{line}: ?: of {a} and {b} -- "
                   f"cc65816 makes it NEAR (B27)")
-        for line, name in got[1]:
-            bad9 += 1
-            print(f"  {os.path.relpath(path, ROOT)}:{line}: {name} is given a join's "
-                  f"value and its address is taken -- cc65816 stores the wrong "
-                  f"register (B9)")
-    print(f"qscan: {len(files)} files, {skipped} not parsed, {bad} B27 shape(s), "
-          f"{bad9} B9 shape(s)")
-    return 1 if bad or bad9 or skipped else 0
+    print(f"qscan: {len(files)} files, {skipped} not parsed, {bad} B27 shape(s)")
+    return 1 if bad or skipped else 0
 
 
 if __name__ == "__main__":

@@ -1159,7 +1159,7 @@ static void raster_1bpp(far_src8 bits, uint16_t stride,
     last_part  = (WORD)(!(cx1 & 1));
     {
         WORD nf = (WORD)(nb - first_part - last_part);
-        n8  = (WORD)((UWORD)nf >> 2);   /* nf >= 0; and see asr() */
+        n8  = (WORD)((UWORD)nf >> 2);   /* nf >= 0 */
         rem = (WORD)(nf & 3);
         /* source x under the first whole byte's even pixel, and under the
          * even pixel of each byte built on its own */
@@ -2152,7 +2152,7 @@ void dev_read_row(WORD y, uint8_t *px)
 /* Two pixels share a byte, high nibble the LEFT one. */
 WORD dev_row_pixel(const uint8_t *px, WORD x)
 {
-    uint8_t b = px[(UWORD)x >> 1];      /* unsigned: see asr() */
+    uint8_t b = px[(UWORD)x >> 1];      /* unsigned: an index */
     return (WORD)((x & 1) ? (b & 0x0F) : (b >> 4));
 }
 

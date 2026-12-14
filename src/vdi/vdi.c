@@ -72,19 +72,6 @@ static const uint8_t gem_rgb[16 * 3] = {
 /* helpers                                                                */
 /* ---------------------------------------------------------------------- */
 
-/* An arithmetic right shift, by hand.  cc65816 5.18 compiles a signed
- * 16-bit >> to a LOGICAL shift and, by more than one bit, to a logical
- * shift plus a sign extension from the wrong bit -- (900 >> 3) is 0 and
- * (900 >> 4) is -8 (tools/ccbug B12, proved in the simulator).  Shifting
- * an unsigned copy is right, so the sign is handled here: floor division
- * by a power of two, which is what a shift is supposed to be. */
-static WORD asr(WORD v, WORD n)
-{
-    if (v >= 0)
-        return (WORD)((UWORD)v >> n);
-    return (WORD)(-(WORD)(((UWORD)(-v) + (UWORD)((1u << n) - 1u)) >> n));
-}
-
 void order(WORD *a, WORD *b)
 {
     if (*a > *b) { WORD t = *a; *a = *b; *b = t; }
@@ -1602,10 +1589,10 @@ static void clc_flit(const WORD *pt, WORD vectors, WORD start, WORD end)
 
                 if (dx < 0) {
                     m = (WORD)((int32_t)dy2 * dx / dy);
-                    fill_buf[n++] = (WORD)(asr((WORD)(m + 1), 1) + x2);
+                    fill_buf[n++] = (WORD)(((WORD)(m + 1) >> 1) + x2);
                 } else {
                     m = (WORD)((int32_t)dy1 * dx / dy);
-                    fill_buf[n++] = (WORD)(asr((WORD)(m + 1), 1) + x1);
+                    fill_buf[n++] = (WORD)(((WORD)(m + 1) >> 1) + x1);
                 }
             }
         }
@@ -1804,7 +1791,7 @@ static WORD cf_inside(WORD x, const uint8_t *px)
 
 static WORD cf_seen(WORD x, const uint8_t *sn)
 {
-    uint8_t b = sn[(UWORD)x >> 3];      /* unsigned: see asr() */
+    uint8_t b = sn[(UWORD)x >> 3];      /* unsigned: an index */
     return (WORD)((b >> (7 - (x & 7))) & 1);
 }
 
@@ -1909,7 +1896,7 @@ static void vdi_v_contourfill(void)
         for (run1 = sx; run1 < cf_x1 && cf_inside((WORD)(run1 + 1), px); run1++)
             ;
         for (i = run0; i <= run1; i++) {
-            UWORD k = (UWORD)i >> 3;    /* unsigned: see asr() */
+            UWORD k = (UWORD)i >> 3;    /* unsigned: an index */
             uint8_t b = sn[k];
             sn[k] = (uint8_t)(b | (1u << (7 - (i & 7))));
         }
