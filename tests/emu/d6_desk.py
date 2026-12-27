@@ -265,8 +265,29 @@ def main(argv):
         check(vid > 0 and vlen == VIEW_LEN and vlines > 0,
               f"Show on AUTORUN.SYS: the viewer is window {vid} with {vlen} bytes of it in "
               f"{vlines} lines; want a window, {VIEW_LEN} bytes (all the buffer takes)")
-        b.frames(3000)                      # its window drawn before it closes
-        click0(VIEW_CLOSE)
+        b.frames(3000)                      # its window drawn
+        # RETURN IN THE VIEWER EDITS WHAT IT SHOWS (deskwin.c, do_edit):
+        # EDIT.G6A from D1:'s root, started by the shell with the document
+        # in its command tail (src/sys6502/abistub6502.c, sh_read).
+        # AUTORUN.SYS is past EDIT's 32 KB, so EDIT's alert names it --
+        # the name came through; OK ends EDIT, and the desktop comes back
+        s0 = b.peek(STATUS + 0x3E)
+        b.key("RETURN")
+        for _ in range(200):
+            b.frames(100)
+            if b"AUTORUN.SYS is too big" in shared():
+                break
+        check(b.peek(STATUS + 0x3E) == s0 + 1 and b"AUTORUN.SYS is too big" in shared(),
+              f"Return in the viewer: EDIT started ({s0} -> {b.peek(STATUS + 0x3E)} programs) "
+              f"on the document, its alert naming AUTORUN.SYS")
+        b.frames(500)
+        b.key("RETURN")                     # OK: EDIT ends
+        for _ in range(200):
+            b.frames(100)
+            if b.peek(STATUS + 0x3E) == s0 + 2 and b"DISK D1:" in shared():
+                break
+        check(b.peek(STATUS + 0x3E) == s0 + 2 and b"DISK D1:" in shared(),
+              f"...and its OK ended it: the desktop again ({b.peek(STATUS + 0x3E)} started)")
         b.frames(3000)
         # A PROGRAM FROM THE DESKTOP (step 5d): D2:'s window, full, and a
         # double-click on P6M.G6A -- the desktop asks for it (shel_write)

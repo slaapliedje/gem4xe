@@ -142,23 +142,25 @@ test-v6: build/v6-boot.atr
 # in wind's, BANK_DATA), menu.c in two (menu, menu_b), the events, the
 # processes and appl in evt, the control manager in ctl.  Its bank objects
 # are its own (build/b6502/a6bank/): a program's index names its banks.
-A6_BANKS6  = $(BANKS6) --bank wind=11 --bank wind_b=12 --bank menu=13 --bank menu_b=14 --bank evt=15 --bank ctl=16 --bank abi=17 --bank rsrc=18 --bank gemdos=19 --bank gemdos_b=20 --bank gdos=21 --bank vbx_a=22 --bank vbx_b=23 --bank vbx_c=24
+A6_BANKS6  = $(BANKS6) --bank wind=11 --bank wind_b=12 --bank menu=13 --bank menu_b=14 --bank evt=15 --bank ctl=16 --bank abi=17 --bank rsrc=18 --bank gemdos=19 --bank gemdos_b=20 --bank gdos=21 --bank vbx_a=22 --bank vbx_b=23 --bank vbx_c=24 --bank fsel=25
 A6_RES     = $(B6)/res/a6_aes.o $(B6)/res/stub6502.o $(B6)/res/anpack6502.o \
              $(B6)/res/muldiv6502.o $(B6)/res/font6x6.o \
              $(B6)/res/bank6502.o \
              $(B6)/res/a6farmem6502.o $(B6)/res/far6502s.o $(B6)/res/antic6502s.o $(B6)/res/gemdata.o $(B6)/res/ctx6502s.o \
              $(B6)/res/irq6502s.o $(B6)/res/gate6502s.o $(B6)/res/cio6502s.o $(B6)/res/enter6502s.o \
              $(B6)/res/g6z6502.o
-A6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf wind menu event ctrl proc appl grlib form a6tree a6ctx a6irq a6evt a6cio a6cfg abi abistub rsrc alert gemdos dos con clock dev_vbxe vbxe vbfont
+A6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf wind menu event ctrl proc appl grlib form a6tree a6ctx a6irq a6evt a6cio a6cfg abi abistub rsrc alert fsel fselrsc gemdos dos con clock dev_vbxe vbxe vbfont
 A6_PRE     = $(A6_UNITS:%=$(B6)/pre/%.o)
 A6_BANK    = $(A6_UNITS:%=$(B6)/a6bank/%.o)
 
 $(B6)/res/a6_aes.o: src/a6_aes.c $(HDRS6)
 	@mkdir -p $(dir $@)
 	$(CC6) $(CFLAGS6) -I src/aes -I src/sys -c $< -o $@
-$(B6)/res/a6farmem6502.o: src/sys6502/farmem6502.c $(HDRS6)
+# rules.mk too: B6_CODE_BANKS is here, and a stale count put the far heap
+# over the last code bank (the file selector's, bank 25)
+$(B6)/res/a6farmem6502.o: src/sys6502/farmem6502.c $(HDRS6) tools/bsp6502/rules.mk
 	@mkdir -p $(dir $@)
-	$(CC6) $(CFLAGS6) -DB6_CODE_BANKS=24 -c $< -o $@
+	$(CC6) $(CFLAGS6) -DB6_CODE_BANKS=25 -c $< -o $@
 
 $(B6)/w/wind.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="wind"\n#include "../../../src/aes/wind.c"\n' > $@
 $(B6)/w/menu.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="menu"\n#include "../../../src/aes/menu.c"\n' > $@
@@ -179,6 +181,15 @@ $(B6)/w/rsrc.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="rsr
 # form_alert (docs/6502.md, 5b-5), beside the resource loader: rs_obfix
 # is its, and the alert icons are in this bank too (tools/gemdata.py)
 $(B6)/w/alert.c:  ; @mkdir -p $(dir $@); printf '#pragma clang section text="rsrc"\n#include "../../../src/aes/alert.c"\n' > $@
+# THE FILE SELECTOR, bank 25, a bank of its own: its code and constants,
+# ~12 KB even without inlining; its tree's .RSC bytes in bank 5, with the
+# copy that puts them in its far block (src/sys6502/fselrsc6502.c)
+$(B6)/w/fsel.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="fsel" rodata="fsel__bank"\n#include "../../../src/aes/fsel.c"\n' > $@
+$(B6)/w/fselrsc.c: ; @mkdir -p $(dir $@); printf '#pragma clang section text="antic" rodata="antic__bank"\n#include "../../../src/sys6502/fselrsc6502.c"\n' > $@
+$(B6)/pre/fsel.o:   $(B6)/w/fsel.c src/aes/fsel.c build/fsel_rsc.h $(HDRS6)
+$(B6)/pre/fselrsc.o: $(B6)/w/fselrsc.c src/sys6502/fselrsc6502.c build/fsel_rsc.c $(HDRS6)
+# --no-inline: inlined, fs_input is one 7.6 KB function no bank has room for
+$(B6)/pre/fsel.o: NOINL6 = --no-inline
 # GEMDOS (docs/6502.md, 5b-4): gemdos.c in two banks, the second taken by
 # BANK_TEXT in the file; the DOS's identity, the console and the clock in
 # a third
@@ -227,11 +238,11 @@ $(B6)/pre/dos.o:    $(B6)/w/dos.c src/sys/dos.c $(HDRS6)
 $(B6)/pre/con.o:    $(B6)/w/con.c src/sys/con.c $(HDRS6)
 $(B6)/pre/clock.o:  $(B6)/w/clock.c src/sys/clock.c $(HDRS6)
 $(B6)/pre/wind.o $(B6)/pre/menu.o $(B6)/pre/event.o $(B6)/pre/proc.o $(B6)/pre/appl.o \
-$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o: EXTRA6 = -I src/aes -I build -I src/sys
+$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o: EXTRA6 = -I src/aes -I build -I src/sys
 $(B6)/pre/wind.o $(B6)/pre/menu.o $(B6)/pre/event.o $(B6)/pre/proc.o $(B6)/pre/appl.o \
-$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o:
+$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o:
 	@mkdir -p $(dir $@) $(B6)/asm
-	$(CC6) $(CFLAGS6) --no-cross-call $(EXTRA6) -c $< -o $@ \
+	$(CC6) $(CFLAGS6) --no-cross-call $(EXTRA6) $(NOINL6) -c $< -o $@ \
 	    --assembly-source=$(B6)/asm/$(notdir $(@:.o=.s))
 
 $(B6)/a6.idx: $(A6_PRE) tools/bsp6502/bankasm.py
@@ -440,11 +451,14 @@ build/desk6.g6a: build/desk6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
 	python3 tools/bsp6502/mkxex6502.py --g6a --pack $< $@
 # D1: A6 and the desktop's resources; D2: the desktop itself -- a floppy
 # has not room for A6's 21 banks and its eight (A6 tries D2: after D1:)
-build/a6d-boot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc
+# EDIT.G6A and EDIT.RSC too: Return in the viewer runs EDIT on what it
+# shows, from D1:'s root (test-d6, the command tail)
+build/a6d-boot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc build/edit6.g6a build/edit.rsc
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
 	@rm -f $@
 	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ AUTORUN.SYS --sweep --compact \
-	    --add build/desktop.rsc DESKTOP.RSC --add build/deskicon.rsc DESKICON.RSC --add build/prefs.rsc PREFS.RSC
+	    --add build/desktop.rsc DESKTOP.RSC --add build/deskicon.rsc DESKICON.RSC --add build/prefs.rsc PREFS.RSC \
+	    --add build/edit6.g6a EDIT.G6A --add build/edit.rsc EDIT.RSC
 test-d6: build/a6d-boot.atr build/a6d-desk.atr
 	python3 tests/emu/d6_desk.py
 
@@ -491,7 +505,8 @@ build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/p
                    build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py \
                    build/calc6.g6a build/calc.rsc build/clock6.g6a build/clock.rsc \
                    build/mines6.g6a build/mines.rsc build/g4bench6.g6a \
-                   build/diskutil6.g6a build/diskutil.rsc build/dup6.g6a build/dup.rsc
+                   build/diskutil6.g6a build/diskutil.rsc build/dup6.g6a build/dup.rsc \
+                   build/edit6.g6a build/edit.rsc
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
 release6: build/gem6502.atr
@@ -636,12 +651,13 @@ $(eval $(call app6,mines,mines:src/apps/mines.c:1 minefld:src/apps/minefld.c:2 g
 $(eval $(call app6,g4bench,g4bench:src/apps/g4bench.c:1 gemlib:src/app/gemlib.c:2,2,))
 $(eval $(call app6,diskutil,diskutil:src/apps/diskutil.c:1 diskops:src/apps/diskops.c:1 mkfs:src/apps/mkfs.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/diskops.h src/apps/mkfs.h build/diskrsc.h))
 $(eval $(call app6,dup,dup:src/apps/dup.c:1 diskops:src/apps/diskops.c:2 mkfs:src/apps/mkfs.c:3 gemlib:src/app/gemlib.c:3,3,src/apps/diskops.h src/apps/mkfs.h build/duprsc.h))
+$(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/edbuf.h build/editrsc.h))
 
 # their gate (tests/emu/apps6.py): the system and the programs' resources
 # on the boot disk in D1:, where rsrc_load looks, and each program alone
 # on a disk of its own in D2: as the program the system starts at the go.
-APPS6 = calc clock mines g4bench diskutil dup
-APPS6_RSC = calc clock mines diskutil dup
+APPS6 = calc clock mines g4bench diskutil dup edit
+APPS6_RSC = calc clock mines diskutil dup edit
 build/a6d-aboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
                      $(APPS6_RSC:%=build/%.rsc)
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }

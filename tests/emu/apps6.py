@@ -162,12 +162,12 @@ class Machine:
         self.b.frames(6)
         self.settle()
 
-    def press(self, key, done, ctrl=False, tries=3):
+    def press(self, key, done, ctrl=False, tries=3, shift=False):
         """A key, until done() says it was acted on, polled: a 6502 busy
         drawing an alert or a field may not have asked for it yet when it
         comes (tests/emu/n6_menu.py's three tries).  How many it took."""
         for k in range(1, tries + 1):
-            self.b.key(key, ctrl=ctrl)
+            self.b.key(key, ctrl=ctrl, shift=shift)
             for _ in range(100):
                 self.b.frames(30)
                 if done():
@@ -370,8 +370,47 @@ def dup(work):
         m.stop()
 
 
+def edit(work):
+    print("EDIT, on a stock 6502 with a VBXE: a new file named in the file selector")
+    m = start("edit", work)
+    try:
+        m.until(lambda: m.word("wh") < 0 and m.started(), "EDIT asks for a file", limit=600)
+        m.shot("selector")
+        for k in "NEW.TXT":
+            m.b.key({".": "PERIOD"}.get(k, k))
+            m.b.frames(12)
+        m.b.key("RETURN")
+        m.until(lambda: m.word("wh") >= 0, "the file selector's OK: EDIT's window", limit=3000)
+        m.settle()
+        check(m.mem("path", 16).split(b"\0")[0] == b"A:\\NEW.TXT",
+              f"its path: {m.mem('path', 16).split(chr(0).encode())[0]!r}")
+        def typed(key, **kw):               # each key seen: the cursor moves
+            c0 = m.word("cur")
+            m.press(key, lambda: m.word("cur") != c0, **kw)
+
+        for k in "HELLO":
+            typed(k, shift=True)
+        typed("RETURN")
+        for k in "WORLD":
+            typed(k, shift=True)
+        m.settle()
+        check(m.word("cur") == 11 and m.word("curline") == 1,
+              f"typed: the cursor at {m.word('cur')}, line {m.word('curline')}; want 11, 1")
+        m.shot("typed")
+        m.b.key("S", ctrl=True)
+        m.until(lambda: m.mem("ed", 14)[13] == 0, "^S: saved (the buffer clean)", limit=3000)
+        n0 = m.started_count()
+        k = m.press("Q", lambda: m.ended(n0), ctrl=True)
+        check(m.ended(n0), f"^Q: EDIT returned ({k} tries)")
+    finally:
+        m.stop()
+    disk = m.written(0)
+    check(b"NEW     TXT" in disk, "NEW.TXT is on D1:")
+    check(b"HELLO\x9bWORLD" in disk, "...holding HELLO, an Atari line end, WORLD")
+
+
 GATES = {"calc": calc, "clock": clock, "mines": mines,
-         "g4bench": g4bench, "diskutil": diskutil, "dup": dup}
+         "g4bench": g4bench, "diskutil": diskutil, "dup": dup, "edit": edit}
 
 
 def start(name, work, more=()):

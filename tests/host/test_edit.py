@@ -25,7 +25,8 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-HOST = os.path.join(ROOT, "build", "ed_host")
+# ED_HOST=build/ed_host6: the same cases through the 6502's far buffer
+HOST = os.path.abspath(os.environ.get("ED_HOST", os.path.join(ROOT, "build", "ed_host")))
 CAP = 4096
 
 problems = []
@@ -257,6 +258,15 @@ def untouched():
           f"a file bigger than the buffer is refused: {info!r}")
     got, info = run(b"x" * 98, [t(b"ab"), t(b"c")], cap=99)
     check(got == b"a" + b"x" * 98, f"a full buffer takes no more: {len(got or b'')} bytes")
+    # A buffer all but full: the gap is 4 bytes, and putting it at the start
+    # moves 1,996 bytes up by 4 and back -- an overlapping move longer than
+    # the 6502's 256-byte page, which must go from the back going up and
+    # from the front coming down (edbuf.c, move).
+    data = bytes(0x10 + (i * 7 + i // 256) % 0x70 for i in range(1996))    # no $9B, CR, LF
+    want = b"A" + data[1:] + b"Z"      # no line ends: g:N is plain (the model has no g)
+    got, info = run(data, ["g:0", t(b"A"), "g:1997", t(b"Z"), "g:1", "x"], cap=2000)
+    check(got == want, f"a full buffer, the gap moved across it and back: "
+          f"{'right' if got == want else f'{len(got or b"")} bytes, not as typed'}")
 
 
 # -- at random ----------------------------------------------------------------
@@ -299,7 +309,7 @@ def at_random():
 
 
 def main():
-    print("edit-host: EDIT's text engine")
+    print(f"edit-host: EDIT's text engine ({os.path.basename(HOST)})")
     by_hand()
     untouched()
     n = at_random()

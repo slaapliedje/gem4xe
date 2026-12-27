@@ -1569,6 +1569,23 @@ WORD do_apps(const char *name, WORD first, const char *args)
             Fclose((WORD)h);
             return run_prog(prog, 8, args, 0, 0);   /* "A:\APPS\" */
         }
+#ifdef __CALYPSI_TARGET_6502__
+        /* the 6502's system floppy keeps its programs in the root */
+        for (k = 0; name[k] && k < 12; k++)
+            prog[3 + k] = name[k];
+        prog[3 + k] = 0;
+        h = Fopen(prog, 0);
+        if (h >= 0) {
+            Fclose((WORD)h);
+            return run_prog(prog, 3, args, 0, 0);   /* "A:\" */
+        }
+        for (k = 0; k < 4; k++)                     /* \APPS\ for the next */
+            prog[3 + k] = "APPS"[k];
+        prog[7] = '\\';
+        for (k = 0; name[k] && k < 12; k++)
+            prog[8 + k] = name[k];
+        prog[8 + k] = 0;
+#endif
     }
     return FALSE;
 }
@@ -1580,7 +1597,11 @@ BANK_TEXT("pb8")
 
 WORD do_edit(const char *doc)
 {
+#ifdef __CALYPSI_TARGET_6502__
+    return do_apps("EDIT.G6A", (WORD)(doc[0] - 'A'), doc);
+#else
     return do_apps("EDIT.PRG", (WORD)(doc[0] - 'A'), doc);
+#endif
 }
 
 /* Is this listing entry a program -- the extension says so? */

@@ -39,6 +39,15 @@
 #define FAR
 #endif
 
+/* THE BUFFER'S ADDRESS: a far pointer on the 65C816 and the host, a
+ * 32-bit far address on the 6502, which reads it through fa_* (src/app/
+ * gem.h; edbuf.c keeps a page of it near). */
+#ifdef __CALYPSI_TARGET_6502__
+typedef uint32_t ed_ptr;
+#else
+typedef uint8_t FAR *ed_ptr;
+#endif
+
 #define ED_ATARI   0
 #define ED_CRLF    1
 #define ED_LF      2
@@ -47,7 +56,7 @@
 #define ED_TAB     8                /* a tab's columns, outside Atari files */
 
 typedef struct {
-    uint8_t FAR *b;                 /* the buffer: text, gap, text */
+    ed_ptr b;                       /* the buffer: text, gap, text */
     uint16_t cap;                   /* its bytes; never across a bank */
     uint16_t gs, ge;                /* the gap: b[gs] up to b[ge] */
     uint16_t lines;                 /* line ends in the text, plus one */
@@ -55,14 +64,16 @@ typedef struct {
     uint8_t  dirty;                 /* changed since loaded or saved */
 } EDBUF;
 
-void     ed_init(EDBUF *e, uint8_t FAR *buf, uint16_t cap);
-/* n bytes are at b[0]: find the line end and count the lines. */
+void     ed_init(EDBUF *e, ed_ptr buf, uint16_t cap);
+/* n bytes are at b[0]: find the line end and count the lines.  Bytes
+ * put in the buffer behind its back (a file read in) are seen only after
+ * this or ed_init. */
 void     ed_loaded(EDBUF *e, uint16_t n);
 uint16_t ed_len(const EDBUF *e);
 uint16_t ed_room(const EDBUF *e);
 uint8_t  ed_at(const EDBUF *e, uint16_t p);
 /* The text in two spans, for writing out: b[0..*n1) and *p2 for *n2. */
-void     ed_span(const EDBUF *e, uint16_t *n1, uint8_t FAR **p2, uint16_t *n2);
+void     ed_span(const EDBUF *e, uint16_t *n1, ed_ptr *p2, uint16_t *n2);
 
 /* The line end that starts at p: its bytes, or 0. */
 uint16_t ed_eol_at(const EDBUF *e, uint16_t p);

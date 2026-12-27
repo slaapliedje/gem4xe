@@ -11,18 +11,43 @@
  *   b       Backspace                        x   Delete
  *   l r     left, right                      u d up, down (keeping the column)
  *   h e     the line's start, its end        g:N the cursor to N
+ *
+ * Built with -D__CALYPSI_TARGET_6502__ (build/ed_host6) it runs the 6502's
+ * way through edbuf.c: the buffer a far address, here in a simulated far
+ * bank, reached only through the fa_* below -- which refuse any byte
+ * outside the buffer, so a page read or a paged move past its end fails
+ * the run rather than reading something else.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "edbuf.h"
 
+#ifdef __CALYPSI_TARGET_6502__
+#define FAR_BASE 0x10037UL              /* bank 1, not page-aligned */
+static uint8_t far_mem[0x10000];
+static uint32_t far_cap;
+
+static uint8_t *far_at(uint32_t a, unsigned n)
+{
+    if (a < FAR_BASE || a + n > FAR_BASE + far_cap) {
+        fprintf(stderr, "far access $%lX+%u outside the buffer\n", (unsigned long)a, n);
+        exit(4);
+    }
+    return far_mem + (a - 0x10000UL);
+}
+uint8_t fa_rd8(uint32_t a) { return *far_at(a, 1); }
+void fa_wr8(uint32_t a, uint8_t v) { *far_at(a, 1) = v; }
+void fa_get(void *d, uint32_t s, unsigned short n) { memcpy(d, far_at(s, n), n); }
+void fa_put(uint32_t d, const void *s, unsigned short n) { memcpy(far_at(d, n), s, n); }
+#endif
+
 int main(int argc, char **argv)
 {
     EDBUF e;
     uint8_t *buf;
     uint16_t cap, cur = 0, goal = 0, n1, n2;
-    uint8_t *p2;
+    ed_ptr p2;
     FILE *f;
     long n;
     int i;
@@ -32,8 +57,14 @@ int main(int argc, char **argv)
         return 2;
     }
     cap = (uint16_t)atoi(argv[3]);
+#ifdef __CALYPSI_TARGET_6502__
+    far_cap = cap;
+    buf = far_at(FAR_BASE, cap);
+    ed_init(&e, FAR_BASE, cap);
+#else
     buf = malloc(cap);
     ed_init(&e, buf, cap);
+#endif
     f = fopen(argv[1], "rb");
     if (!f)
         return 1;
@@ -81,7 +112,11 @@ int main(int argc, char **argv)
         return 1;
     ed_span(&e, &n1, &p2, &n2);
     fwrite(buf, 1, n1, f);
+#ifdef __CALYPSI_TARGET_6502__
+    fwrite(far_at(p2, n2), 1, n2, f);
+#else
     fwrite(p2, 1, n2, f);
+#endif
     fclose(f);
     printf("lines %u eol %u len %u cur %u col %u\n", e.lines, e.eol,
            ed_len(&e), cur, ed_col(&e, ed_bol(&e, cur), cur));

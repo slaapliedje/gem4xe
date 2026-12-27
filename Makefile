@@ -883,8 +883,9 @@ build/gemarc-test.atr: build/gem.xex build/gemarc.g4a build/gemarc.rsc build/lan
 	    --add build/gemarc.g4a DESKTOP.PRG --add build/gemarc.rsc GEMARC.RSC \
 	    --add build/lang.rsc LANG.RSC --add "$(SRC_GEMARC)" TEST.ARC
 
-test-edit: build/ed_host build/edit-test.atr build/desktop.sym
+test-edit: build/ed_host build/ed_host6 build/edit-test.atr build/desktop.sym
 	python3 tests/host/test_edit.py
+	ED_HOST=build/ed_host6 python3 tests/host/test_edit.py
 	python3 tests/emu/edit.py
 
 test-gemarc: build/gemarc-test.atr build/arc_host
@@ -912,6 +913,11 @@ build/edit.rsc build/editrsc.h: tools/editrsc.py tools/rsc.py tools/aesref.py VE
 build/ed_host: src/apps/edbuf.c src/apps/edbuf.h tests/host/ed_host.c
 	@mkdir -p build
 	gcc -O1 -Wall -Wextra -I src/apps -o $@ src/apps/edbuf.c tests/host/ed_host.c
+
+# the same, the 6502's way: the buffer far, read a page at a time
+build/ed_host6: src/apps/edbuf.c src/apps/edbuf.h tests/host/ed_host.c
+	@mkdir -p build
+	gcc -O1 -Wall -Wextra -D__CALYPSI_TARGET_6502__ -I src/apps -o $@ src/apps/edbuf.c tests/host/ed_host.c
 
 build/appsld/edbuf.o build/appsld/edit.o: src/apps/edbuf.h
 EDIT_OBJS = $(G4A_LIB_LD) build/appsld/edit.o build/appsld/edbuf.o

@@ -48,7 +48,7 @@ static WORD vh, wh = -1, wchar, hchar;
 WORD wx, wy;                        /* the window's work area ... */
 static WORD ww, whh;                /* ... and its size */
 static WORD rows, cols;             /* text cells it holds */
-static OBJECT *menu;
+static GEMTREE menu;
 
 static EDBUF ed;
 uint16_t cur;                       /* the cursor */
@@ -57,7 +57,7 @@ static uint16_t goal;               /* the column up and
 uint16_t curline;                   /* the cursor's line, from 0 */
 static uint16_t top, topline;       /* the first row's line: where, which */
 static uint16_t left;               /* the first column shown */
-uint8_t FAR *glyphs;                /* the Atari's characters, 0 if none */
+FPTR(uint8_t) glyphs;               /* the Atari's characters, 0 if none */
 
 static char path[PATHLEN];          /* the file's, "" for none */
 static char lastdir[PATHLEN];
@@ -71,15 +71,24 @@ static WORD work_out[57];
 
 /* -- small things ------------------------------------------------------------ */
 
-static char FAR *str(WORD i)
+static FPTR(const char) str(WORD i)
 {
-    char FAR *s = 0;
+    GEMADDR s = 0;
 
-    rsrc_gaddr(R_STRING, i, (void **)&s);
-    return s;
+    rsrc_gaddr(R_STRING, i, &s);
+    return FP_OF(const char, s);
 }
 
-static uint16_t slen(const char FAR *s)
+static uint16_t slen(FPTR(const char) s)
+{
+    uint16_t n = 0;
+
+    while (FAT(char, s, n))
+        n++;
+    return n;
+}
+
+static uint16_t nlen(const char *s)
 {
     uint16_t n = 0;
 
@@ -88,12 +97,12 @@ static uint16_t slen(const char FAR *s)
     return n;
 }
 
-static void scpy(char *d, const char FAR *s, uint16_t max)
+static void scpy(char *d, FPTR(const char) s, uint16_t max)
 {
     uint16_t k;
     char c;
 
-    for (k = 0; k < max - 1 && (c = s[k]) != 0; k++)
+    for (k = 0; k < max - 1 && (c = FAT(char, s, k)) != 0; k++)
         d[k] = c;
     d[k] = 0;
 }
@@ -115,20 +124,20 @@ static uint16_t udec(char *d, uint32_t v)
 
 /* A resource string with each '#' the next of `nums` and '@' `name`. */
 static void fill(char *d, uint16_t max, WORD which, const uint32_t *nums,
-                 const char FAR *name)
+                 FPTR(const char) name)
 {
-    const char FAR *s = str(which);
+    FPTR(const char) s = str(which);
     uint16_t k = 0, j;
     char c, t[12];
 
-    while ((c = *s++) != 0 && k < max - 12) {
+    while ((c = FNEXT(char, s)) != 0 && k < max - 12) {
         if (c == '#' && nums) {
             udec(t, *nums++);
             for (j = 0; t[j]; j++)
                 d[k++] = t[j];
         } else if (c == '@' && name) {
-            for (j = 0; name[j] && k < max - 1; j++)
-                d[k++] = name[j];
+            for (j = 0; FAT(char, name, j) && k < max - 1; j++)
+                d[k++] = FAT(char, name, j);
         } else {
             d[k++] = c;
         }
@@ -149,7 +158,7 @@ static const char *name_of(const char *p)
 
 static WORD alert(WORD which, uint32_t n)
 {
-    fill(msg, sizeof msg, which, &n, name_of(path));
+    fill(msg, sizeof msg, which, &n, FP_NEAR(const char, name_of(path)));
     return form_alert(1, msg);
 }
 
@@ -174,6 +183,13 @@ static void dir_of(const char *p, char *dir)
 
 static void glyphs_read(void)
 {
+#ifdef __CALYPSI_TARGET_6502__
+    /* A 6502 program runs with the OS ROM switched out, its own data
+     * under it, so $E000 is not the set: no glyphs, and graphics drawn
+     * as the ASCII they share a code with, as on a machine without the
+     * set. */
+    return;
+#else
     const uint8_t FAR *rom = (const uint8_t FAR *)OS_CHARSET;
     uint16_t c, r, in, blank = 0, ink = 0;
     LONG a;
@@ -200,6 +216,7 @@ static void glyphs_read(void)
         for (r = 0; r < 8; r++)
             glyphs[(uint16_t)(r * 128 + c)] = rom[(uint16_t)(in * 8 + r)];
     }
+#endif
 }
 
 /* Is ATASCII c (bit 7 off) a picture the system font has no glyph for? */
@@ -419,16 +436,16 @@ static void set_slider(void)
 static void set_title(void)
 {
     uint16_t k;
-    const char FAR *s = str(ST_TITLE);
+    FPTR(const char) s = str(ST_TITLE);
 
     /* not a ?: -- its arms differed only in const, and cc65816 makes
      * such a ?: NEAR, bank byte and all (B27, tools/ccbug) */
     if (path[0])
-        s = (const char FAR *)path;
+        s = FP_NEAR(const char, path);
 
     title[0] = ' ';
     scpy(title + 1, s, PATHLEN);
-    k = slen(title);
+    k = nlen(title);
     if (ed.dirty) {
         title[k++] = ' ';
         title[k++] = '*';
@@ -538,7 +555,7 @@ static WORD load(const char *p)
 {
     LONG h, n;
 
-    scpy(path, p, PATHLEN);
+    scpy(path, FP_NEAR(const char, p), PATHLEN);
     ed_init(&ed, ed.b, ED_CAP);
     reset_view();
     h = Fopen(path, 0);
@@ -575,7 +592,7 @@ static WORD load(const char *p)
 static WORD write_to(const char *name)
 {
     uint16_t n1, n2;
-    uint8_t FAR *p2;
+    ed_ptr p2;
     LONG h, a, b = 0;
 
     h = Fcreate(name, 0);
@@ -598,12 +615,14 @@ static WORD save(void)
 {
     char temp[PATHLEN];
     uint16_t k;
-    const char FAR *t = str(ST_TEMP);
+    FPTR(const char) t = str(ST_TEMP);
+    char c;
 
     dir_of(path, temp);
-    k = slen(temp);
-    while (*t && k < PATHLEN - 1)
-        temp[k++] = *t++;
+    for (k = 0; temp[k]; k++)
+        ;
+    while ((c = FNEXT(char, t)) != 0 && k < PATHLEN - 1)
+        temp[k++] = c;
     temp[k] = 0;
     graf_mouse(BUSYBEE, 0);
     if (!write_to(temp)) {
@@ -642,23 +661,24 @@ static WORD let_go(void)
 /* The file selector, in lastdir: the path chosen, or FALSE. */
 static WORD fsel_ask(char *out)
 {
-    char p[PATHLEN], s[16];
+    char p[PATHLEN], s[16], t[40];
     WORD button = 0;
     uint16_t k, j;
 
-    scpy(p, lastdir, PATHLEN - 4);
-    k = slen(p);
+    scpy(p, FP_NEAR(const char, lastdir), PATHLEN - 4);
+    k = nlen(p);
     p[k++] = '*';
     p[k++] = '.';
     p[k++] = '*';
     p[k] = 0;
     s[0] = 0;
-    fsel_exinput(p, s, &button, str(ST_TOPEN));
+    scpy(t, str(ST_TOPEN), sizeof t);   /* the title near: the 6502 binding's */
+    fsel_exinput(p, s, &button, t);
     if (button != 1 || !s[0])
         return FALSE;
     dir_of(p, lastdir);
-    scpy(out, lastdir, PATHLEN);
-    k = slen(out);
+    scpy(out, FP_NEAR(const char, lastdir), PATHLEN);
+    k = nlen(out);
     for (j = 0; s[j] && k < PATHLEN - 1; j++)
         out[k++] = s[j];
     out[k] = 0;
@@ -856,15 +876,15 @@ static void click(WORD mx, WORD my)
 
 static void about(void)
 {
-    OBJECT *t;
+    GEMTREE t;
     WORD x, y, w, h;
 
-    rsrc_gaddr(R_TREE, ADABOUT, (void **)&t);
+    rsrc_gaddr(R_TREE, ADABOUT, (GEMADDR *)&t);
     form_center(t, &x, &y, &w, &h);
     form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
     objc_draw(t, 0, 8, x, y, w, h);
     form_do(t, 0);
-    t[ABOK].ob_state = NORMAL;
+    TSET(t, ABOK, ob_state, NORMAL);
     form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
 }
 
@@ -930,20 +950,20 @@ int main(void)
         appl_exit();
         return 1;
     }
-    ed_init(&ed, (uint8_t FAR *)(uint32_t)m, ED_CAP);
+    ed_init(&ed, (ed_ptr)(uint32_t)m, ED_CAP);
     ed_loaded(&ed, 0);
 
     vh = graf_handle(&wchar, &hchar, &wbox, &hbox);
     v_opnvwk(work_in, &vh, work_out);
     vst_alignment(vh, 0, 5, &a, &b);    /* text hangs from its top */
     glyphs_read();
-    rsrc_gaddr(R_TREE, ADMENU, (void **)&menu);
+    rsrc_gaddr(R_TREE, ADMENU, (GEMADDR *)&menu);
     menu_bar(menu, 1);
 
     Dgetpath(lastdir + 2, 0);
     lastdir[0] = (char)('A' + Dgetdrv());
     lastdir[1] = ':';
-    n = (WORD)slen(lastdir);
+    n = (WORD)nlen(lastdir);
     if (n < 3 || lastdir[n - 1] != '\\') {
         lastdir[n++] = '\\';
         lastdir[n] = 0;

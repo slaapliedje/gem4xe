@@ -358,6 +358,8 @@ static uint8_t prog_read(int16_t io, uint8_t own)
 
 BANK_TEXT("far")
 
+void sh6_tail_clear(void);              /* src/sys6502/abistub6502.c */
+
 /* THE SHELL (step 5d): the program shel_write(SHW_EXEC) named, as CIO
  * names it (src/sys6502/abistub6502.c writes it), and the one running.
  * A program of several banks runs alone -- there is one RAM under the
@@ -543,6 +545,7 @@ static void host_next(void)
         for (i = 0; i < G6_RUNLEN; i++)
             g6_name[i] = g6_desk[i];
         g6_isdesk = 1;
+        sh6_tail_clear();               /* the program's, not the desktop's */
         gemdos_home();                  /* where the boot left the DOS, as the
                                          * 65C816's shell has it: the program
                                          * ran in its own directory, where the

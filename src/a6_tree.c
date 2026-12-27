@@ -343,6 +343,7 @@ void a6_aes_up(void)
     STATUS[3] = '6';
     mn_init();
     gemdos_init();                      /* step 5b-4: its far state */
+    fs_start();                         /* the file selector's far slots */
     STATUS[3] = '7';
     a6_tree();
 }

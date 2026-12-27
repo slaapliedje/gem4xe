@@ -29,14 +29,6 @@ static WORD refused(void)
  * 6502 does not load yet.  form_alert itself is served (step 5b-5). */
 WORD fm_error(WORD n) { (void)n; return refused(); }
 
-/* the file selector (src/aes/fsel.c) */
-WORD fs_input(char *pipath, char *pisel, WORD *pbutton, const char *pilabel)
-{
-    (void)pipath; (void)pisel; (void)pilabel;
-    *pbutton = 0;
-    return refused();
-}
-
 /* the language file (src/aes/lang.c): the built-in strings */
 WORD lang_loaded(void) { return 0; }
 
@@ -166,11 +158,53 @@ void sh_put(uint32_t pdata, WORD len)
     far_copy(b, pdata, (uint16_t)len);
 }
 void     sh_rdef(char *lpcmd, char *lpdir) { lpcmd[0] = 0; lpdir[0] = 0; refused(); }
-void     sh_read(char *pcmd, char *ptail) { pcmd[0] = 0; ptail[0] = 0; refused(); }
+
+/* THE COMMAND TAIL: what SHW_EXEC handed the next program, for its
+ * shel_read -- the document the desktop's Show runs EDIT on (src/desk/
+ * deskwin.c, do_edit) -- in the ST's shape, a length byte, the text and
+ * a CR.  Far, taken at the first call and kept, as the shell buffer is;
+ * emptied when the desktop comes back (src/a6_evt.c, host_next), so the
+ * desktop never reads its last program's.  The command itself is not
+ * kept: shel_read answers it empty. */
+#define SH6_TAILLEN 128
+BANK_DATA("abi") static uint32_t sh6_tail;
+
+static uint32_t sh6t(void)
+{
+    if (!sh6_tail) {
+        sh6_tail = far_alloc(SH6_TAILLEN);
+        if (sh6_tail) {
+            far_keep(sh6_tail);
+            far_fill(sh6_tail, 0, SH6_TAILLEN);
+        }
+    }
+    return sh6_tail;
+}
+
+void sh6_tail_clear(void)
+{
+    if (sh6_tail)
+        far_fill(sh6_tail, 0, SH6_TAILLEN);
+}
+
+void sh_read(char *pcmd, char *ptail)
+{
+    uint32_t t = sh6t();
+    uint16_t n;
+
+    pcmd[0] = 0;
+    ptail[0] = 0;
+    if (!t)
+        return;
+    n = (uint16_t)(far_read8(t) + 3u);          /* length, text, CR, NUL */
+    if (n > SH6_TAILLEN)
+        n = SH6_TAILLEN;
+    far_get((uint8_t *)ptail, t, n);
+}
 void     sh_wdef(const char *lpcmd, const char *lpdir) { (void)lpcmd; (void)lpdir; refused(); }
 WORD     sh_write(WORD doex, WORD isgem, WORD isover, const char *pcmd, const char *ptail)
 {
-    (void)isgem; (void)isover; (void)ptail;
+    (void)isgem; (void)isover;
     if (doex == 9)                      /* SWM_NEWMSG: what messages it takes;
                                          * A6 sends none of them (5c-3) */
         return 1;
@@ -193,6 +227,15 @@ WORD     sh_write(WORD doex, WORD isgem, WORD isover, const char *pcmd, const ch
             i = 0;                      /* too long for the slot: none */
         g6_run[i] = 0;
         pool_release(mark);
+        if (i && sh6t()) {                  /* and its tail, for shel_read */
+            uint16_t n = ptail ? (uint16_t)((uint8_t)ptail[0] + 2u) : 0;
+
+            if (n > SH6_TAILLEN - 1)
+                n = SH6_TAILLEN - 1;
+            far_fill(sh6_tail, 0, SH6_TAILLEN);
+            if (n)
+                far_put(sh6_tail, (const uint8_t *)ptail, n);
+        }
         return (WORD)(i != 0);
     }
     return refused();

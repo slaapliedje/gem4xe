@@ -3,8 +3,79 @@
 
 #define EOL_ATARI 0x9B
 
-void ed_init(EDBUF *e, uint8_t FAR *buf, uint16_t cap)
+#ifdef __CALYPSI_TARGET_6502__
+/* ON THE 6502 the text is far, and a byte read through fa_rd8 maps its
+ * bank in and out each time; nearly every read here walks forward from
+ * the last, so one page of the buffer is kept near and read from.  An
+ * edit writes through it, and a gap move goes a page at a time through
+ * the same page, which is then forgotten. */
+uint8_t  fa_rd8(uint32_t a);
+void     fa_wr8(uint32_t a, uint8_t v);
+void     fa_get(void *dst, uint32_t src, unsigned short n);
+void     fa_put(uint32_t dst, const void *src, unsigned short n);
+
+#define PAGE 256U
+static uint8_t page[PAGE];
+static uint16_t page_at = 0xFFFFU;      /* the buffer offset it holds; none */
+static const EDBUF *page_of;
+
+static void forget(void)
 {
+    page_at = 0xFFFFU;
+}
+
+static uint8_t rd(const EDBUF *e, uint16_t i)
+{
+    uint16_t at = (uint16_t)(i & 0xFF00U), n;
+
+    if (at != page_at || e != page_of) {
+        n = (uint16_t)(e->cap - at);
+        if (n > PAGE)
+            n = PAGE;
+        fa_get(page, e->b + at, n);
+        page_at = at;
+        page_of = e;
+    }
+    return page[i & 0xFFU];
+}
+
+static void wr(EDBUF *e, uint16_t i, uint8_t v)
+{
+    fa_wr8(e->b + i, v);
+    if ((uint16_t)(i & 0xFF00U) == page_at && e == page_of)
+        page[i & 0xFFU] = v;
+}
+
+/* n bytes from b[s] to b[d], a page at a time, in the order an overlap
+ * needs: from the front when they move down, from the back when up. */
+static void move(EDBUF *e, uint16_t d, uint16_t s, uint16_t n)
+{
+    uint16_t k;
+
+    forget();
+    while (n) {
+        k = n < PAGE ? n : PAGE;
+        if (d < s) {
+            fa_get(page, e->b + s, k);
+            fa_put(e->b + d, page, k);
+            d = (uint16_t)(d + k);
+            s = (uint16_t)(s + k);
+        } else {
+            fa_get(page, e->b + (uint16_t)(s + n - k), k);
+            fa_put(e->b + (uint16_t)(d + n - k), page, k);
+        }
+        n = (uint16_t)(n - k);
+    }
+}
+#else
+#define forget()
+#define rd(e, i)      ((e)->b[i])
+#define wr(e, i, v)   ((e)->b[i] = (v))
+#endif
+
+void ed_init(EDBUF *e, ed_ptr buf, uint16_t cap)
+{
+    forget();
     e->b = buf;
     e->cap = cap;
     e->gs = 0;
@@ -31,11 +102,11 @@ uint8_t ed_at(const EDBUF *e, uint16_t p)
     uint16_t gs = e->gs;
 
     if (p < gs)
-        return e->b[p];
-    return e->b[(uint16_t)(p + (uint16_t)(e->ge - gs))];
+        return rd(e, p);
+    return rd(e, (uint16_t)(p + (uint16_t)(e->ge - gs)));
 }
 
-void ed_span(const EDBUF *e, uint16_t *n1, uint8_t FAR **p2, uint16_t *n2)
+void ed_span(const EDBUF *e, uint16_t *n1, ed_ptr *p2, uint16_t *n2)
 {
     uint16_t ge = e->ge;
 
@@ -196,8 +267,23 @@ static uint16_t count(const EDBUF *e, uint16_t a, uint16_t z)
 /* The gap moved to p. */
 static void gap_to(EDBUF *e, uint16_t p)
 {
-    uint8_t FAR *b = e->b;
     uint16_t gs = e->gs, ge = e->ge;
+#ifdef __CALYPSI_TARGET_6502__
+    uint16_t n;
+
+    if (p < gs) {                       /* text before the gap goes after */
+        n = (uint16_t)(gs - p);
+        move(e, (uint16_t)(ge - n), p, n);
+        gs = p;
+        ge = (uint16_t)(ge - n);
+    } else if (p > gs) {                /* text after it comes before */
+        n = (uint16_t)(p - gs);
+        move(e, gs, ge, n);
+        gs = p;
+        ge = (uint16_t)(ge + n);
+    }
+#else
+    uint8_t FAR *b = e->b;
 
     while (p < gs) {                    /* text before the gap goes after */
         gs--;
@@ -209,6 +295,7 @@ static void gap_to(EDBUF *e, uint16_t p)
         gs++;
         ge++;
     }
+#endif
     e->gs = gs;
     e->ge = ge;
 }
@@ -237,7 +324,7 @@ int ed_insert(EDBUF *e, uint16_t p, const uint8_t *s, uint16_t n)
     before = count(e, lo, hi_of(e, p));
     gap_to(e, p);
     for (i = 0; i < n; i++)
-        e->b[(uint16_t)(p + i)] = s[i];
+        wr(e, (uint16_t)(p + i), s[i]);
     e->gs = (uint16_t)(p + n);
     after = count(e, lo, hi_of(e, (uint16_t)(p + n)));
     lines = e->lines;
@@ -306,10 +393,11 @@ void ed_loaded(EDBUF *e, uint16_t n)
     uint16_t i;
     uint8_t c, kind = ED_ATARI;
 
+    forget();
     e->gs = n;
     e->ge = e->cap;
     for (i = 0; i < n; i++) {
-        c = e->b[i];
+        c = rd(e, i);
         if (c == EOL_ATARI)
             break;
         if (c == '\n') {
@@ -317,7 +405,7 @@ void ed_loaded(EDBUF *e, uint16_t n)
             break;
         }
         if (c == '\r') {
-            kind = (uint8_t)((uint16_t)(i + 1) < n && e->b[(uint16_t)(i + 1)] == '\n'
+            kind = (uint8_t)((uint16_t)(i + 1) < n && rd(e, (uint16_t)(i + 1)) == '\n'
                              ? ED_CRLF : ED_CR);
             break;
         }

@@ -80,6 +80,10 @@
 
 WORD gl_drvbits = 0x00FF;               /* drives A..H: buttons enabled */
 
+#ifdef __CALYPSI_TARGET_6502__
+void fs_rsc_put(uint32_t dst);
+#endif
+
 static uint32_t fs_names_far;           /* MAX_FILES * LEN_FSNAME, 0 until fs_start */
 static uint32_t fs_tree_far;            /* FS_RSC_SIZE: the tree, 0 until fs_start */
 static WORD *g_fslist;                  /* slot numbers, sorted: the donor's offsets */
@@ -621,7 +625,11 @@ WORD fs_input(char *pipath, char *pisel, WORD *pbutton, const char *pilabel)
     mask = locold + LEN_FSPATH;
 
     /* the tree, a fresh copy in its far block, fixed up where it lies */
+#ifdef __CALYPSI_TARGET_6502__
+    fs_rsc_put(fs_tree_far);            /* src/sys6502/fselrsc6502.c */
+#else
     far_copy(fs_tree_far, (uint32_t)(const uint8_t FAR *)fs_rsc, FS_RSC_SIZE);
+#endif
     rs_fixit(fs_tree_far);
     far_get((uint8_t *)&at, fs_tree_far + FAR_GETF(RSHDR, fs_tree_far, rsh_trindex),
             sizeof at);

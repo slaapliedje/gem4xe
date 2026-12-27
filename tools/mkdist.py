@@ -144,7 +144,7 @@ DISKS = [
      "on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's "
      "640 x 240 if there is one and ANTIC's screen if not.  It carries "
      "the desktop, the Control Panel with General and Color, FUJINET, "
-     "the Calculator, the Clock, Mines, G4BENCH, DISKUTIL and DUP; the "
+     "the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; the "
      "other applications and "
      "the desk accessories are 65C816 programs so far and are not on "
      "it.  The other files here are for "

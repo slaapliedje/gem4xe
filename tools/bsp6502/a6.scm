@@ -109,6 +109,9 @@
             (section vbx_b vbx_b__bank))
     (memory Bank24 (address (#x4000 . #x7fff)) (type rom) (scatter-to Store24)
             (section vbx_c vbx_c__bank))
+    ;; the file selector (src/aes/fsel.c), a bank of its own
+    (memory Bank25 (address (#x4000 . #x7fff)) (type rom) (scatter-to Store25)
+            (section fsel fsel__bank))
     ;; ...and its resident part at $9000-$9EFF: ANTIC's screen when ANTIC
     ;; is the screen, nothing's when the VBXE is -- whose MEMAC window is
     ;; $8000-$8FFF (src/vbxe/vbxe.h).  Only the VBXE device's code runs
@@ -147,6 +150,7 @@
     (memory Store22 (address (#x64000 . #x67fff)) (section Store22))
     (memory Store23 (address (#x68000 . #x6bfff)) (section Store23))
     (memory Store24 (address (#x6c000 . #x6ffff)) (section Store24))
+    (memory Store25 (address (#x70000 . #x73fff)) (section Store25))
     (block cstack (size #x400))
     (block heap (size #x10))
     (block stack (size #x100))

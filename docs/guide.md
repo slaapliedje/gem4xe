@@ -207,7 +207,7 @@ The applications: the calculator, the clock and a hello-world program in `\APPS\
 
 ### `disks/gem6502.atr`
 
-**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no accelerator and a memory expansion -- about 1 MB of PORTB banks, or an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's 640 x 240 if there is one and ANTIC's screen if not.  It carries the desktop, the Control Panel with General and Color, FUJINET, the Calculator, the Clock, Mines, G4BENCH, DISKUTIL and DUP; the other applications and the desk accessories are 65C816 programs so far and are not on it.  The other files here are for the 65C816 -- this one is the 6502's.
+**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no accelerator and a memory expansion -- about 1 MB of PORTB banks, or an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's 640 x 240 if there is one and ANTIC's screen if not.  It carries the desktop, the Control Panel with General and Color, FUJINET, the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; the other applications and the desk accessories are 65C816 programs so far and are not on it.  The other files here are for the 65C816 -- this one is the 6502's.
 
 ### `gem4xe-6502.car`
 
