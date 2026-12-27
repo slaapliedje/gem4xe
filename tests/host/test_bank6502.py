@@ -441,5 +441,47 @@ class SameBankPointer(unittest.TestCase):
         self.assertRegex(r.stdout, r"cb -- the address of a function in bank 1")
 
 
+SRC_Q = """typedef struct { const char *name; void (*fn)(void); } ROW;
+#pragma clang section text="bank1"
+static void boxes(void) { }
+static void lines(void) { }
+const ROW rows[2] = { { "filled boxes, solid", boxes }, { "lines", lines } };
+"""
+
+
+@unittest.skipUnless(os.path.exists(CC), "cc6502 not installed")
+class NameInALiteral(unittest.TestCase):
+    """A static function's veneer replaces its NAME, not a word of a string
+    literal's backquoted symbol that happens to spell it: G4BENCH's
+    `_StringLiteral_filled boxes, solid` came out naming g4bench__boxes__v
+    inside the quotes, and as6502 found no such literal."""
+
+    BANKS = ["--bank", "bank1=1", "--bank", "bank2=2"]
+
+    def test_the_literal_keeps_its_name(self):
+        d = tempfile.mkdtemp(prefix="bank6502q-")
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "q.c"), "w") as f:
+            f.write(SRC_Q)
+        r = run(CC, "-O2", "--core", "6502", "--no-cross-call", "-c", "q.c", "-o", "q.o",
+                "--assembly-source=q.s", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run(sys.executable, os.path.join(TOOLS, "bankasm.py"), "--index", "q.idx",
+                *self.BANKS, "q.s", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run(sys.executable, os.path.join(TOOLS, "bankasm.py"), "q.s", "q.b.s", "--tu", "q",
+                *self.BANKS, "--index", "q.idx", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(d, "q.b.s")) as f:
+            text = f.read()
+        self.assertIn("q__boxes__v", text, "the pointer is the veneer")
+        self.assertNotRegex(text, r"`[^`\n]*q__boxes__v[^`\n]*`", "the literal's name was rewritten")
+        r = run(sys.executable, os.path.join(TOOLS, "bankcheck.py"), "--asm", "q.b.s",
+                *self.BANKS, "--index", "q.idx", cwd=d)
+        self.assertEqual(r.returncode, 0, "bankcheck read a word of the literal: " + r.stdout)
+        r = run(AS, "--core", "6502", "q.b.s", "-o", "q.b.o", cwd=d)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

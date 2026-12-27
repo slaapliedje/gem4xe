@@ -303,6 +303,17 @@ def run(rig, m):
         for t in words:
             check(find_text(p, t) is not None, f"{what}: '{t}' on the screen ({p})")
 
+    def see_soon(name, words, what, tries=20):
+        """see(), polled: the program sets its view before it redraws, so
+        one shot taken when the view changes can beat the drawing (a
+        loaded suite run caught the Drives screen half done)."""
+        for _ in range(tries):
+            p = shot(name)
+            if all(find_text(p, t) is not None for t in words):
+                break
+            b.frames(50)
+        see(p, words, what)
+
     def folder(sub, what):
         """The folder on the host against the program's listing: its
         entries out of the far block where the gate can reach them, and
@@ -461,7 +472,7 @@ def run(rig, m):
         key("D", ctrl=True)
         until(lambda: w("view") == V_DRIVES, "^D: the drives")
         park()
-        see(shot("drives"), [f"{D}:  SD:calc2.atr  (read only)", "D1:  (empty)"], "the drives")
+        see_soon("drives", [f"{D}:  SD:calc2.atr  (read only)", "D1:  (empty)"], "the drives")
         click_row(dv)
         key("E", ctrl=True)
         park()
@@ -471,7 +482,7 @@ def run(rig, m):
         check("/GAMES/calc2.atr" not in rig.config(), "the FujiNet's config no longer names it")
         key("D", ctrl=True)             # again: nothing selected, so not inverted
         park()
-        see(shot("ejected"), [f"{D}:  (empty)"], "the drives after")
+        see_soon("ejected", [f"{D}:  (empty)"], "the drives after")
 
         # OPTIONS > HOSTS: a name typed into slot 2 and saved
         key("K", ctrl=True)

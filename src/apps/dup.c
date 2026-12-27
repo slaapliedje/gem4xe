@@ -45,7 +45,7 @@
 #define M_DEL     2                 /* Y or N, for each file D deletes */
 
 static WORD vh, wh = -1, wchar, hchar, wx, wy, ww, whh, rows;
-static OBJECT *menu;
+static GEMTREE menu;
 static char scr[MAXROWS][COLS + 1];
 static WORD row, col;
 static char line[LINEMAX + 1];
@@ -67,12 +67,26 @@ static WORD work_out[57];
 
 /* ---- strings ---------------------------------------------------------- */
 
-static char *str(WORD i)
+/* A resource string where rsrc_gaddr leaves it: far on the 6502. */
+static GEMADDR str(WORD i)
 {
-    char *s;
+    GEMADDR s = 0;
 
-    rsrc_gaddr(R_STRING, i, (void **)&s);
+    rsrc_gaddr(R_STRING, i, &s);
     return s;
+}
+
+/* ...and copied into d, at most max - 1 of it. */
+static char *rcpy(char *d, WORD i, WORD max)
+{
+    FPTR(char) s = FP_OF(char, str(i));
+    WORD k = 0;
+    char c;
+
+    while (k < max - 1 && (c = FAT(char, s, k)) != 0)
+        d[k++] = c;
+    d[k] = 0;
+    return d;
 }
 
 static WORD udec(char *d, uint32_t v, WORD width)
@@ -96,10 +110,11 @@ static WORD udec(char *d, uint32_t v, WORD width)
  * through a WORD and are narrowed once, at the store (B8, tools/ccbug). */
 static char *fill(WORD i, uint32_t num, const char *name)
 {
-    char *s = str(i);
+    FPTR(char) s = FP_OF(char, str(i));
     WORD k = 0, o = 0, v;
 
-    while ((v = (uint8_t)s[k++]) != 0 && o < (WORD)sizeof msg - 12) {
+    while ((v = (uint8_t)FAT(char, s, k)) != 0 && o < (WORD)sizeof msg - 12) {
+        k++;
         if (v == '#') {
             o = (WORD)(o + udec(msg + o, num, 1));
         } else if (v == '@' && name) {
@@ -218,9 +233,16 @@ static void out(const char *s)
     redraw_all();
 }
 
+/* Resource string i printed as out() prints, straight from where it
+ * is: the menu is one string, longer than a copy here would want. */
 static void say(WORD i)
 {
-    out(str(i));
+    FPTR(char) s = FP_OF(char, str(i));
+    WORD v;
+
+    while ((v = (uint8_t)FNEXT(char, s)) != 0)
+        put(v);
+    redraw_all();
 }
 
 /* A GEMDOS or BIOS error as DUP's number. */
@@ -407,7 +429,7 @@ static void item_a(char *a)
             for (j++, o = 9; nm[j] && o < 12; )
                 t[o++] = nm[j++];
         if (attrs[k] & FA_SUBDIR) {
-            strcpy(t + 12, str(R_DIR));
+            rcpy(t + 12, R_DIR, COLS + 1 - 12);
         } else {
             s = (uint32_t)sizes[k];
             s = (s + per - 1) / per;
@@ -437,22 +459,22 @@ static LONG copy_one(const char *from, const char *to)
         return ENSMEM;
     in = Fopen(from, 0);
     if (in < 0) {
-        Mfree((void FAR *)(uint32_t)buf);
+        Mfree(FP_OF(void, buf));
         return in;
     }
     outh = Fcreate(to, 0);
     if (outh < 0) {
         Fclose((WORD)in);
-        Mfree((void FAR *)(uint32_t)buf);
+        Mfree(FP_OF(void, buf));
         return outh;
     }
     for (;;) {
-        n = Fread((WORD)in, room, (void FAR *)(uint32_t)buf);
+        n = Fread((WORD)in, room, FP_OF(void, buf));
         if (n <= 0) {
             r = n;
             break;
         }
-        w = Fwrite((WORD)outh, n, (const void FAR *)(uint32_t)buf);
+        w = Fwrite((WORD)outh, n, FP_OF(const void, buf));
         if (w != n) {
             r = EACCDN;
             if (w < 0)
@@ -463,7 +485,7 @@ static LONG copy_one(const char *from, const char *to)
     Fclose((WORD)in);
     if (Fclose((WORD)outh) < 0 && r == 0)
         r = EWRITF;
-    Mfree((void FAR *)(uint32_t)buf);
+    Mfree(FP_OF(void, buf));
     return r;
 }
 
@@ -634,6 +656,7 @@ static void item_disk(WORD which, WORD d)
 {
     WORD sdfs = (Dcaps(d) & DC_FOLDERS) != 0, boot;
     uint32_t free;
+    char label[9];
     LONG r;
 
     if (which == 'H') {
@@ -653,7 +676,7 @@ static void item_disk(WORD which, WORD d)
         return;
     }
     r = dk_format(&hooks, d, which == 'P' ? DF_SD : DF_ASIS, !sdfs,
-                  str(S_LABEL), 0, &free);
+                  rcpy(label, S_LABEL, (WORD)sizeof label), 0, &free);
     if (r != 0) {
         error(r);
         return;
@@ -686,14 +709,14 @@ static void item_o(char *a)
     }
     h = Fopen(p, 0);
     if (h < 0) {
-        Mfree((void FAR *)(uint32_t)buf);
+        Mfree(FP_OF(void, buf));
         error(h);
         return;
     }
-    n = Fread((WORD)h, room, (void FAR *)(uint32_t)buf);
+    n = Fread((WORD)h, room, FP_OF(void, buf));
     Fclose((WORD)h);
     if (n < 0 || n == room) {           /* an error, or more than memory */
-        Mfree((void FAR *)(uint32_t)buf);
+        Mfree(FP_OF(void, buf));
         error(n < 0 ? n : ENSMEM);
         return;
     }
@@ -703,12 +726,12 @@ static void item_o(char *a)
         if (h < 0) {
             error(h);
         } else {
-            w = Fwrite((WORD)h, n, (const void FAR *)(uint32_t)buf);
+            w = Fwrite((WORD)h, n, FP_OF(const void, buf));
             if (Fclose((WORD)h) < 0 || w != n)
                 error(w < 0 ? w : EWRITF);
         }
     }
-    Mfree((void FAR *)(uint32_t)buf);
+    Mfree(FP_OF(void, buf));
 }
 
 /* L and B: the AES asked to run it once DUP has quit, as a desktop icon
@@ -953,15 +976,15 @@ static WORD do_key(WORD kr)
 
 static void about(void)
 {
-    OBJECT *t;
+    GEMTREE t;
     WORD x, y, w, h;
 
-    rsrc_gaddr(R_TREE, ADABOUT, (void **)&t);
+    rsrc_gaddr(R_TREE, ADABOUT, (GEMADDR *)&t);
     form_center(t, &x, &y, &w, &h);
     form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
     objc_draw(t, 0, 8, x, y, w, h);
     form_do(t, 0);
-    t[ABOK].ob_state = NORMAL;
+    TSET(t, ABOK, ob_state, NORMAL);
     form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
 }
 
@@ -978,7 +1001,7 @@ int main(void)
     vh = graf_handle(&wchar, &hchar, &wbox, &hbox);
     v_opnvwk(work_in, &vh, work_out);
     vst_alignment(vh, 0, 5, &x, &y);    /* text hangs from its top */
-    rsrc_gaddr(R_TREE, ADMENU, (void **)&menu);
+    rsrc_gaddr(R_TREE, ADMENU, (GEMADDR *)&menu);
     menu_bar(menu, 1);
     map = (UWORD)Dsetdrv(Dgetdrv());
 

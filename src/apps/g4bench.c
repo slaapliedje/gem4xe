@@ -415,7 +415,7 @@ static void t_dialog(WORD n)
     for (i = 0; i < n; i++) {
         dialog[0].ob_x = (WORD)(cx + (i * 13) % (cw - 176));
         dialog[0].ob_y = (WORD)(cy + (i * 7) % (ch - 64));
-        objc_draw(dialog, 0, 8, cx, cy, cw, ch);
+        objc_draw(TREE_OF(dialog), 0, 8, cx, cy, cw, ch);
     }
 }
 

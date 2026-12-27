@@ -338,7 +338,9 @@ def check_asm(path, banks, ext=None):
         here = sect_bank(banks, sect)
         if sect and sect.endswith(BANK_DATA_SECT):
             continue                    # the data's own lines
-        for t in ASM_TOKEN.findall(r.group(2).split(";")[0]):
+        # a backquoted name is one name, whatever words it spells (a string
+        # literal's, named after its text: bankasm.py's QUOTED)
+        for t in ASM_TOKEN.findall(re.sub(r"`[^`]*`", " ", r.group(2).split(";")[0])):
             n = fbank.get(t)
             if n is None:
                 continue

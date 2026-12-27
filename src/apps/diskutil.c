@@ -23,21 +23,23 @@
 #include "mkfs.h"
 #include "diskops.h"
 
-static OBJECT *tree;
+static GEMTREE tree;
 static WORD dx, dy, dw, dh;
 static WORD op;                     /* 0 Format, 1 Copy */
 static WORD src = 1, dst = 1;       /* D1: .. D8: */
 static UWORD map;                   /* the drives the DOS has, bit 0 D1: */
 static uint8_t geo[DG_LEN];
 static char msg[160];
+static char stat[DK_STATUS_W + 1];  /* the status line, built here, near */
 
 /* ---- strings ------------------------------------------------------------ */
 
-static char *str(WORD i)
+/* A resource string where rsrc_gaddr leaves it: far on the 6502. */
+static GEMADDR str(WORD i)
 {
-    char *s;
+    GEMADDR s = 0;
 
-    rsrc_gaddr(R_STRING, i, (void **)&s);
+    rsrc_gaddr(R_STRING, i, &s);
     return s;
 }
 
@@ -45,11 +47,11 @@ static char *str(WORD i)
  * and narrowed once, at the store (B8, tools/ccbug). */
 static char *with_drive(WORD i, WORD d)
 {
-    char *s = str(i);
+    FPTR(char) s = FP_OF(char, str(i));
     WORD k = 0, v;
 
     while (k < (WORD)sizeof msg - 1) {
-        v = (uint8_t)s[k];
+        v = (uint8_t)FAT(char, s, k);
         if (!v)
             break;
         if (v == '#')
@@ -69,6 +71,17 @@ static WORD put_str(char *to, WORD at, const char *s)
 {
     while (*s && at < DK_STATUS_W)
         to[at++] = *s++;
+    return at;
+}
+
+/* ...and resource string i, from where it is. */
+static WORD put_rs(char *to, WORD at, WORD i)
+{
+    FPTR(char) s = FP_OF(char, str(i));
+    char c;
+
+    while ((c = FNEXT(char, s)) != 0 && at < DK_STATUS_W)
+        to[at++] = c;
     return at;
 }
 
@@ -95,39 +108,48 @@ static void draw(WORD obj)
 
 static void state(WORD obj, UWORD bit, WORD on)
 {
-    UWORD s = tree[obj].ob_state;
+    UWORD s = TGET(tree, obj, ob_state);
 
     if (on)
         s = (UWORD)(s | bit);
     else
         s = (UWORD)(s & ~bit);
-    tree[obj].ob_state = s;
+    TSET(tree, obj, ob_state, s);
 }
 
 static WORD is_sel(WORD obj)
 {
-    UWORD s = tree[obj].ob_state;
+    UWORD s = TGET(tree, obj, ob_state);
 
     return (s & SELECTED) != 0;
 }
 
-/* The status line: the TEDINFO's own text, which the AES leaves alone and
+/* A field's text: the TEDINFO's own, which the AES leaves alone and
  * objc_draw reads where it stands -- all 24 bits of both addresses, the
  * resource being far (src/apps/calc.c says what taking 16 cost). */
+static FPTR(char) ted_text(WORD obj)
+{
+    FPTR(TEDINFO) t = FP_OF(TEDINFO, (uint32_t)TGET(tree, obj, ob_spec.index));
+
+    return FP_OF(char, (uint32_t)FGET(TEDINFO, t, te_ptext));
+}
+
+/* The status line is built in stat and put in its field whole. */
 static char *status_text(void)
 {
-    TEDINFO *t = (TEDINFO *)(uint32_t)tree[DKSTATUS].ob_spec.index;
-
-    return (char *)(uint32_t)t->te_ptext;
+    return stat;
 }
 
 static void status_end(WORD at)
 {
-    char *t = status_text();
+    FPTR(char) t = ted_text(DKSTATUS);
+    WORD k;
 
     while (at < DK_STATUS_W)
-        t[at++] = ' ';
-    t[DK_STATUS_W] = 0;
+        stat[at++] = ' ';
+    stat[DK_STATUS_W] = 0;
+    for (k = 0; k <= DK_STATUS_W; k++)
+        FPUT(char, t, k, stat[k]);
     draw(DKSTATUS);
 }
 
@@ -138,10 +160,10 @@ static void status(WORD i, WORD d)
 
 static void progress(UWORD done, UWORD total)
 {
-    WORD w = tree[DKBAR].ob_width;
+    WORD w = TGET(tree, DKBAR, ob_width);
     LONG f = total ? (LONG)w * done / total : 0;
 
-    tree[DKFILL].ob_width = (WORD)f;
+    TSET(tree, DKFILL, ob_width, (WORD)f);
     draw(DKBAR);
 }
 
@@ -191,7 +213,7 @@ static void probe(void)
         t = status_text();
         at = put_str(t, 0, with_drive(S_DRIVE, dst));
         at = put_num(t, at, n);
-        at = put_str(t, at, str(S_SECTORS));
+        at = put_rs(t, at, S_SECTORS);
         at = put_num(t, at, ss);
         status_end(at);
     }
@@ -221,8 +243,8 @@ static void setup(void)
     i = S_FORMAT;
     if (op)
         i = S_COPY;
-    tree[DKGO].ob_spec.index = (LONG)(uint32_t)str(i);
-    tree[DKFILL].ob_width = 0;
+    TSET(tree, DKGO, ob_spec.index, (LONG)(uint32_t)str(i));
+    TSET(tree, DKFILL, ob_width, 0);
 }
 
 /* A failure as the alert that says it. */
@@ -275,13 +297,16 @@ static const DK_HOOKS hooks = { on_stage, progress, on_swap };
 
 static void do_format(void)
 {
-    TEDINFO *lt = (TEDINFO *)(uint32_t)tree[DKLABEL].ob_spec.index;
-    char *label = (char *)(uint32_t)lt->te_ptext;
+    FPTR(char) lp = ted_text(DKLABEL);
+    char label[9];
     WORD dens = 0, i, at, boot = 0;
     uint32_t free;
     LONG r;
     char *t;
 
+    for (i = 0; i < 8 && (label[i] = FAT(char, lp, i)) != 0; i++)
+        ;
+    label[i] = 0;
     for (i = 0; i < 4; i++)
         if (is_sel((WORD)(DKSD + i)))
             dens = (WORD)(i + 1);
@@ -307,7 +332,7 @@ static void do_format(void)
     t = status_text();
     at = put_str(t, 0, with_drive(S_FORMATTED, dst));
     at = put_num(t, at, free);
-    at = put_str(t, at, str(S_FREE));
+    at = put_rs(t, at, S_FREE);
     status_end(at);
 }
 
@@ -341,9 +366,9 @@ static void do_copy(void)
         return;
     }
     t = status_text();
-    at = put_str(t, 0, str(S_COPIED));
+    at = put_rs(t, 0, S_COPIED);
     at = put_num(t, at, n);
-    at = put_str(t, at, str(S_SECTORS));
+    at = put_rs(t, at, S_SECTORS);
     at = put_num(t, at, ss);
     status_end(at);
 }
@@ -389,7 +414,7 @@ int main(void)
         appl_exit();
         return 1;
     }
-    rsrc_gaddr(R_TREE, ADDISK, (void **)&tree);
+    rsrc_gaddr(R_TREE, ADDISK, (GEMADDR *)&tree);
     /* the first drive there, and as the destination the first that is
      * not the one this was run from -- a formatter's default should not
      * be its own disk; the current one only when it is the only one */
@@ -409,12 +434,13 @@ int main(void)
     {
         /* the label's default, into a field whose room is the resource's
          * eight characters (tools/diskrsc.py says why) */
-        TEDINFO *lt = (TEDINFO *)(uint32_t)tree[DKLABEL].ob_spec.index;
-        char *l = (char *)(uint32_t)lt->te_ptext, *d = str(S_LABEL);
+        FPTR(char) l = ted_text(DKLABEL);
+        FPTR(char) d = FP_OF(char, str(S_LABEL));
+        char c;
 
-        for (i = 0; i < 8 && d[i]; i++)
-            l[i] = d[i];
-        l[i] = 0;
+        for (i = 0; i < 8 && (c = FAT(char, d, i)) != 0; i++)
+            FPUT(char, l, i, c);
+        FPUT(char, l, i, 0);
     }
     graf_mouse(ARROW, 0);
     form_center(tree, &dx, &dy, &dw, &dh);

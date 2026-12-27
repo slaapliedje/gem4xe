@@ -113,12 +113,12 @@ static LONG copy_file(WORD a, WORD b, const char *name, uint32_t buf, LONG room)
         return out;
     }
     for (;;) {
-        n = Fread((WORD)in, room, (void FAR *)buf);
+        n = Fread((WORD)in, room, FP_OF(void, buf));
         if (n <= 0) {
             r = n;
             break;
         }
-        w = Fwrite((WORD)out, n, (const void FAR *)buf);
+        w = Fwrite((WORD)out, n, FP_OF(const void, buf));
         if (w != n) {
             r = EWRITF;
             if (w < 0)
@@ -190,7 +190,7 @@ static LONG make_bootable(WORD src, WORD d)
     r = copy_file(src, d, "G4DOS.SYS", (uint32_t)base, room);
     if (r == 0)
         r = copy_file(src, d, "SHELL.SYS", (uint32_t)base, room);
-    Mfree((void FAR *)(uint32_t)base);
+    Mfree(FP_OF(void, base));
     if (r != 0)
         return r;
     m = sys_map(d);
@@ -337,7 +337,7 @@ static LONG transfer(const DK_HOOKS *h, WORD d, WORD rw, UWORD first, UWORD coun
         if (c > CHUNK)
             c = CHUNK;
         r = Drwsec(d, rw, (UWORD)(first + k), c, ss,
-                   (void FAR *)(base + (uint32_t)k * ss));
+                   FP_OF(void, base + (uint32_t)k * ss));
         if (r != 0)
             return r;
         *done = (UWORD)(*done + c);
@@ -416,6 +416,6 @@ LONG dk_copy(const DK_HOOKS *h, WORD src, WORD dst)
         stage(h, DK_WRITE, dst);
         r = transfer(h, dst, 1, first, cnt, ss, base, &done, total);
     }
-    Mfree((void FAR *)(uint32_t)base);
+    Mfree(FP_OF(void, base));
     return r;
 }

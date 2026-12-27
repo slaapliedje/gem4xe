@@ -177,7 +177,12 @@ G6502 = [("build/a6auto.xex", "GEM.COM"),
          ("build/clock6.g6a", "CLOCK.G6A"),
          ("build/clock.rsc", "CLOCK.RSC"),
          ("build/mines6.g6a", "MINES.G6A"),
-         ("build/mines.rsc", "MINES.RSC")]
+         ("build/mines.rsc", "MINES.RSC"),
+         ("build/g4bench6.g6a", "G4BENCH.G6A"),
+         ("build/diskutil6.g6a", "DISKUTIL.G6A"),
+         ("build/diskutil.rsc", "DISKUTIL.RSC"),
+         ("build/dup6.g6a", "DUP.G6A"),
+         ("build/dup.rsc", "DUP.RSC")]
 
 
 def build_6502(out, root=None):

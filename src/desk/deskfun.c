@@ -222,11 +222,22 @@ static void fun_end(void)
 }
 
 /* One field of a dialog already on the screen (the donor's draw_fld). */
+#ifdef __CALYPSI_TARGET_6502__
+/* 0, and volatile: cc6502 5.18 and 5.19 pass fun_fld's own tree on to
+ * objc_offset with _Zp still its scratch, beside the addresses of t's
+ * fields (b6asm found it once it scanned the desktop; src/aes/objc.c's
+ * ob_zero and src/apps/fujinet.c's fj_zero are the same cure). */
+static volatile uint8_t fun_zero;
+#define FUN_FWD(t)  ((GEMTREE)((uint32_t)(t) | fun_zero))
+#else
+#define FUN_FWD(t)  (t)
+#endif
+
 static void fun_fld(GEMTREE tree, WORD obj)
 {
     GRECT t;
 
-    objc_offset(tree, obj, &t.g_x, &t.g_y);
+    objc_offset(FUN_FWD(tree), obj, &t.g_x, &t.g_y);
     t.g_w = TGET(tree, obj, ob_width);
     t.g_h = TGET(tree, obj, ob_height);
     objc_draw(tree, obj, MAX_DEPTH, t.g_x, t.g_y, t.g_w, t.g_h);

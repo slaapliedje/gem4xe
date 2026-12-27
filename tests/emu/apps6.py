@@ -16,6 +16,7 @@ by what the program then holds, not by the picture.
 """
 import os
 import re
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -24,7 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from a8test.launcher import launch            # noqa: E402
+from a8test.launcher import launch, config_dir_for  # noqa: E402
+import atr                                    # noqa: E402
 
 BUILD = os.path.abspath(os.path.join(ROOT, "build"))
 OUT = os.path.join(BUILD, "shots", "apps6")
@@ -48,7 +50,10 @@ def sym(n, text):
 
 
 class Machine:
-    def __init__(self, name, work):
+    def __init__(self, name, work, more=()):
+        """D1: the system, D2: the program, D3: on, `more` (paths).  Every
+        disk is attached at launch and writable: what the program writes
+        lands in the emulator's disk_state, which written() reads."""
         self.name = name
         self.amap = open(os.path.join(BUILD, "a6.map")).read()
         self.pmap = open(os.path.join(BUILD, f"{name}6.map")).read()
@@ -56,19 +61,33 @@ class Machine:
         prog = os.path.join(work, "prog.atr")
         shutil.copy(os.path.join(BUILD, "a6d-aboot.atr"), boot)
         shutil.copy(os.path.join(BUILD, f"a6d-app-{name}.atr"), prog)
-        self.emu = launch(tag=f"apps6-{name}", memsize="1088K", vbxe=True, rapidus=False,
-                          extra_args=["--disk", boot])
+        tag = f"apps6-{name}"
+        self.disks = [boot, prog] + list(more)
+        self.state = {}
+        args = ["--bootrw"]
+        for d in self.disks:
+            sha = hashlib.sha256(open(d, "rb").read()).hexdigest()
+            self.state[d] = os.path.join(config_dir_for(tag), "disk_state", sha, "disk.atr")
+            shutil.rmtree(os.path.dirname(self.state[d]), ignore_errors=True)
+            args += ["--disk", d]
+        self.emu = launch(tag=tag, memsize="1088K", vbxe=True, rapidus=False,
+                          extra_args=args)
         b = self.b = self.emu.bridge
         b.frames(500)
         for _ in range(0, 9000, 50):
             b.frames(50)
             if bytes(b.memdump(STATUS, 3)) == b"A6K" or b.peek(STATUS + 4):
                 break
-        b.mount(1, prog)
         b.poke(STATUS + 12, 2)              # the program in D2:, at the go
         b.poke(STATUS + 6, 1)
         self.ptr = sym("ptr_state", self.amap)
         self.n = 0
+
+    def written(self, k):
+        """Drive k+1's image as the program left it (after stop())."""
+        p = self.state[self.disks[k]]
+        with open(p if os.path.exists(p) else self.disks[k], "rb") as f:
+            return f.read()
 
     def rom_out(self):
         for _ in range(50):
@@ -275,11 +294,88 @@ def mines(work):
         m.stop()
 
 
-GATES = {"calc": calc, "clock": clock, "mines": mines}
+G4B_TESTS = 18                              # src/apps/g4bench.c, NTESTS
+DISK_FORMAT, DISK_ALERT_FORMAT, DISK_EXIT = (389, 196), (282, 144), (266, 196)
+DISK_TO3 = (289, 100)
 
 
-def start(name, work):
-    m = Machine(name, work)
+def g4bench(work):
+    print("G4BENCH, on a stock 6502 with a VBXE")
+    m = Machine("g4bench", work)            # its first turn is the whole run
+    try:
+        m.until(lambda: m.word("g4b_done") == 1, "every test run (g4b_done)", limit=90000)
+        us = m.mem("g4b_us", 4 * G4B_TESTS)
+        us = [int.from_bytes(us[4 * k:4 * k + 4], "little") for k in range(G4B_TESTS)]
+        check(all(0 < u < 600_000_000 for u in us),
+              f"each of the {G4B_TESTS} tests took some time: {min(us)} to {max(us)} us")
+        m.settle()
+        m.shot("report")
+        n0 = m.started_count()
+        k = m.press("SPACE", lambda: m.ended(n0))
+        check(m.ended(n0), f"a key: the program returned ({k} tries)")
+    finally:
+        m.stop()
+    where = [f"D{k + 1}:" for k in range(2) if b"G4BENCH TXT" in m.written(k)]
+    check(where, f"G4BENCH.TXT written ({', '.join(where) or 'on neither disk'})")
+
+
+def diskutil(work):
+    print("DISKUTIL, on a stock 6502 with a VBXE: a blank D3: formatted as G4DOS")
+    blank = os.path.join(work, "blank.atr")
+    atr.ATRImage(128, 720).save(blank)
+    m = start("diskutil", work, more=[blank])
+    try:
+        m.click(DISK_TO3)
+        m.shot("up")
+        m.click(DISK_FORMAT)
+        m.shot("asked")
+        m.click(DISK_ALERT_FORMAT)
+        m.until(lambda: m.mem("stat", 40).startswith(b"D3: formatted, "),
+                "the status line says D3: is formatted", limit=30000)
+        line = m.mem("stat", 40).split(b"\0")[0].decode("latin-1").rstrip()
+        check(line.endswith("bytes free"), f"the status line: {line!r}")
+        m.shot("formatted")
+        n0 = m.started_count()
+        m.click(DISK_EXIT)
+        m.until(lambda: m.ended(n0), "Exit: the program returned")
+    finally:
+        m.stop()
+    disk = m.written(2)
+    check(disk[16 + 7] == 0x80, f"D3: is an SDFS disk now (sector 1 byte 7 ${disk[16 + 7]:02X})")
+
+
+def dup(work):
+    print("DUP, on a stock 6502 with a VBXE: D1:'s directory")
+    m = start("dup", work)
+    try:
+        def screen():
+            d = m.mem("scr", 24 * 41)
+            return [d[r * 41:(r + 1) * 41].split(b"\0")[0].decode("latin-1") for r in range(24)]
+
+        m.b.key("A")
+        m.until(lambda: m.word("mode") == 1, "A: DUP asks for the search spec")
+        m.press("RETURN", lambda: any("FREE SECTORS" in r for r in screen()))
+        rows = screen()
+        m.shot("dir")
+        listed = [r for r in rows if r[:1] in ("*", " ") and len(r) > 13 and r[13:16].isdigit()]
+        check(any(r.startswith(" AUTORUN SYS") for r in listed)
+              and any(r.startswith("*DOS     SYS") for r in listed),
+              f"the listing has AUTORUN.SYS and the locked DOS.SYS ({len(listed)} files)")
+        check(all(c.isprintable() for r in rows for c in r),
+              "every row of the window is text (its stack stays out of it)")
+        n0 = m.started_count()
+        k = m.press("Q", lambda: m.ended(n0), ctrl=True)
+        check(m.ended(n0), f"^Q: the program returned ({k} tries)")
+    finally:
+        m.stop()
+
+
+GATES = {"calc": calc, "clock": clock, "mines": mines,
+         "g4bench": g4bench, "diskutil": diskutil, "dup": dup}
+
+
+def start(name, work, more=()):
+    m = Machine(name, work, more)
     m.until(m.started, f"{name}: the system started the program")
     m.settle()
     return m

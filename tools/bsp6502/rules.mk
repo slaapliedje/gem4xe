@@ -490,7 +490,8 @@ build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/p
                    build/general.rsc build/color.rsc build/fdos.elf build/fdboot.elf \
                    build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py \
                    build/calc6.g6a build/calc.rsc build/clock6.g6a build/clock.rsc \
-                   build/mines6.g6a build/mines.rsc
+                   build/mines6.g6a build/mines.rsc build/g4bench6.g6a \
+                   build/diskutil6.g6a build/diskutil.rsc build/dup6.g6a build/dup.rsc
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
 release6: build/gem6502.atr
@@ -632,18 +633,22 @@ endef
 $(eval $(call app6,calc,calcapp:src/apps/calcapp.c:1 calc:src/apps/calc.c:1 gemlib:src/app/gemlib.c:1,1,build/calcrsc.h))
 $(eval $(call app6,clock,clockapp:src/apps/clockapp.c:1 clock:src/apps/clock.c:1 gemlib:src/app/gemlib.c:1,1,build/clockrsc.h))
 $(eval $(call app6,mines,mines:src/apps/mines.c:1 minefld:src/apps/minefld.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/minefld.h build/minesrsc.h))
+$(eval $(call app6,g4bench,g4bench:src/apps/g4bench.c:1 gemlib:src/app/gemlib.c:2,2,))
+$(eval $(call app6,diskutil,diskutil:src/apps/diskutil.c:1 diskops:src/apps/diskops.c:1 mkfs:src/apps/mkfs.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/diskops.h src/apps/mkfs.h build/diskrsc.h))
+$(eval $(call app6,dup,dup:src/apps/dup.c:1 diskops:src/apps/diskops.c:2 mkfs:src/apps/mkfs.c:3 gemlib:src/app/gemlib.c:3,3,src/apps/diskops.h src/apps/mkfs.h build/duprsc.h))
 
 # their gate (tests/emu/apps6.py): the system and the programs' resources
 # on the boot disk in D1:, where rsrc_load looks, and each program alone
 # on a disk of its own in D2: as the program the system starts at the go.
-APPS6 = calc clock mines
+APPS6 = calc clock mines g4bench diskutil dup
+APPS6_RSC = calc clock mines diskutil dup
 build/a6d-aboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
-                     $(APPS6:%=build/%.rsc)
+                     $(APPS6_RSC:%=build/%.rsc)
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
 	@rm -f $@
 	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ AUTORUN.SYS --sweep --compact \
 	    --add build/desktop.rsc DESKTOP.RSC --add build/deskicon.rsc DESKICON.RSC --add build/prefs.rsc PREFS.RSC \
-	    $(foreach a,$(APPS6),--add build/$(a).rsc $(shell echo $(a) | tr a-z A-Z).RSC)
+	    $(foreach a,$(APPS6_RSC),--add build/$(a).rsc $(shell echo $(a) | tr a-z A-Z).RSC)
 build/a6d-app-%.atr: build/%6.g6a
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
 	@rm -f $@
@@ -655,7 +660,7 @@ test-apps6: build/a6d-aboot.atr $(APPS6:%=build/a6d-app-%.atr)
 # cc6502's generated assembly, for a call made with a scratch argument
 # (tools/bsp6502/b6asm.py; Calypsi 5.19 still does it): every banked
 # unit's, so the programs first.
-b6asm: build/a6.elf build/v6.elf build/c6.elf build/i6.elf build/p6mprog.elf build/fujinet6.elf
+b6asm: build/a6.elf build/v6.elf build/c6.elf build/i6.elf build/p6mprog.elf build/fujinet6.elf build/cpanel6.elf build/desk6.elf $(APPS6:%=build/%6.elf)
 	python3 tools/bsp6502/b6asm.py
 
 .PHONY: test-a6 test-a6m test-a6v test-e6 test-e6n test-p6 test-p6a test-b6probe test-p6m test-p6ma test-d6 test-d6v test-d6sio test-f6a b6asm

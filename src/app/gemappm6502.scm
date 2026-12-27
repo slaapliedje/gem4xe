@@ -53,4 +53,8 @@
     (memory Store6 (address (#x24000 . #x27fff)) (section Store6))
     (memory Store7 (address (#x28000 . #x2bfff)) (section Store7))
     (memory Store8 (address (#x2c000 . #x2ffff)) (section Store8))
-    (block cstack (size #x400))))
+;;; THE C STACK IS 2 KB: DUP's directory listing goes 1,374 bytes deep
+;;; (its own frames and the calls it makes), and at 1 KB it ran down
+;;; into its screen's rows above it -- the listing came out as garbage
+;;; (test-apps6).  Every program's data still ends well below $FDFF.
+    (block cstack (size #x800))))

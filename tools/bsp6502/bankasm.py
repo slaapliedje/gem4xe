@@ -64,6 +64,7 @@ SECTION = re.compile(r"^\s+\.section\s+([A-Za-z_][\w.]*)\s*(?:,\s*(\w+))?")
 LABEL = re.compile(r"^([A-Za-z_][\w]*|`[^`]+`):")
 PUBLIC = re.compile(r"^\s+\.public\s+(.+)$")
 TOKEN = re.compile(r"(?<![\w`?])([A-Za-z_]\w*)(?![\w`])")
+QUOTED = re.compile(r"(`[^`]*`)")
 REFLINE = re.compile(r"^(\s*(?:[A-Za-z_]\w*:|`[^`]+`:)?\s*)(jsr|jmp|\.word|lda|ldx|ldy|"
                      r"adc|ora|and|eor|cmp|cpx|cpy|sbc|\.byte)(\s+)(.*)$")
 
@@ -390,7 +391,12 @@ def main(argv):
                 return via_veneer(f) if f in banked else f
             # comments after ';' are left alone
             code, sep, comment = operand.partition(";")
-            code = TOKEN.sub(sub, code)
+            # ...and so is a backquoted name: cc6502 names a string literal
+            # after its text, and a word in it may spell a function's name
+            # (G4BENCH's `_StringLiteral_filled boxes, solid`, its static
+            # boxes beside it) -- only what is outside the quotes is a name
+            code = "".join(part if part.startswith("`") else TOKEN.sub(sub, part)
+                           for part in QUOTED.split(code))
             ln = f"{head}{op}{sp}{code}{sep}{comment}"
         out.append(ln)
 
