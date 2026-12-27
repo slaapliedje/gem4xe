@@ -580,29 +580,50 @@ static uint32_t rd_long(uint32_t far)   /* a 68000 LONG, from far memory */
  * file would be, by rs_rd, and loading from it is a far-to-far copy and
  * the same fixups. */
 #ifdef __CALYPSI_TARGET_6502__
-/* NO COPIES ON THE 6502: the cache is the desktop's, and the desktop is
- * not a 6502 program yet (step 5c); what it would take -- a whole-file
- * read, a 32-bit hash, a far-to-far span copy -- is resident code there
- * is no room for.  A resource is read from its file, always. */
-RS_BSS static int16_t rs_fd;
+/* THE 6502'S COPIES are src/sys6502/keep6502.c's, in another bank: here
+ * is only the reading of one. */
+#include "../sys6502/keep6502.h"
+RS_BSS static int16_t  rs_fd;           /* the file, when there is no copy */
+RS_BSS static uint32_t rs_src;          /* ...and the copy */
+RS_BSS static uint16_t rs_pos, rs_len;
 
-void rs_cache_purged(uint32_t addr) { (void)addr; }
-void rs_cache_flush(void) {}
+void rs_cache_flush(void) { keep6(KEEP_FLUSH, 0); }
 
 static WORD rs_open(const char *cio)
 {
+    rs_src = keep6(KEEP_RSC, (uint16_t)cio);
+    if (rs_src) {
+        rs_len = far_rd16(rs_src + KEEP_RSCLEN);
+        rs_pos = 0;
+        return 1;
+    }
     rs_fd = cio_open(cio, CIO_A_READ, 0);
     return rs_fd >= 0;
 }
 
 static void rs_close(void)
 {
-    cio_close(rs_fd);
+    if (rs_src)
+        keep6(KEEP_RSCEND, rs_src);
+    else
+        cio_close(rs_fd);
+    rs_src = 0;
 }
 
 static uint8_t rs_rd(void *buf, uint16_t n, uint16_t *got)
 {
-    return cio_read(rs_fd, buf, n, got);
+    uint32_t at;
+
+    if (!rs_src)
+        return cio_read(rs_fd, buf, n, got);
+    if (n > (uint16_t)(rs_len - rs_pos))
+        n = (uint16_t)(rs_len - rs_pos);
+    at = rs_src + KEEP_RSCAT;
+    at += rs_pos;
+    far_get((uint8_t *)buf, at, n);
+    rs_pos = (uint16_t)(rs_pos + n);
+    *got = n;
+    return rs_pos < rs_len ? CIO_OK : CIO_OK_EOF;
 }
 #else
 #define RC_MAX      4

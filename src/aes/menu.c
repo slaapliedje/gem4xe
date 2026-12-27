@@ -37,6 +37,9 @@
 #include "proc.h"
 #include "sys/farmem.h"
 #include "sys/zwin.h"
+#ifdef __CALYPSI_TARGET_6502__
+#include "sys6502/keep6502.h"
+#endif
 
 #define MENU_THICKNESS  1       /* the frame bb_save keeps around a drop-down */
 
@@ -225,6 +228,9 @@ void mn_kept_purged(uint32_t addr)
     for (i = 0; i < MK_MAX; i++)
         if (mk_at[i] == addr)
             mk_at[i] = 0;
+#ifdef __CALYPSI_TARGET_6502__
+    keep6(KEEP_PURGED, addr);           /* kept programs and resources */
+#endif
 }
 
 /* Object i of the tree, whole, in one far_get -- one mapping, where its

@@ -864,12 +864,35 @@ uint32_t far_largest(uint16_t span)
 {
     uint16_t i;
     uint32_t best = 0, lo, hi, n, b;
+#ifdef __CALYPSI_TARGET_6502__
+    uint32_t end;
+    FBLK e;
+#endif
 
     if (!far_table)
         return 0;
+#ifdef __CALYPSI_TARGET_6502__
+    end = heap_lo();
+#endif
     for (i = 0; i <= far_blocks; i++) {
+#ifdef __CALYPSI_TARGET_6502__
+        /* What may be purged counts as free, for a request gets it: with
+         * programs kept (src/sys6502/keep6502.c) most of the heap can be
+         * so, and DUP takes its copy buffer by Malloc(-1). */
+        lo = (end + 3) & ~3UL;
+        if (i < far_blocks) {
+            FBE_GET(i, e);
+            if (e.at & FB_PURGE)
+                continue;
+            hi = FBLK_START(e);
+            end = FBLK_END(e);
+        } else {
+            hi = heap_hi();
+        }
+#else
         lo = (gap_lo(i) + 3) & ~3UL;
         hi = gap_hi(i);
+#endif
         if (hi <= lo)
             continue;
         if (span) {

@@ -556,6 +556,10 @@ What differs (the top of `Makefile.6502` says it at length):
 - **Your data, the heap and the C stack** share 9.5 KB in the RAM under
   the OS ROM (`lib6502/gemappm6502.scm`); `STACK` (1024) is the stack's
   share.  A big table goes in far memory.
+- **Never write to your own banks** (`BANK_DATA`).  They are kept in
+  memory when your program ends and used again the next time it starts,
+  with only the data under the ROM made new; a variable in a bank would
+  still have the last run's value.  Constants there are fine.
 - **Run `scan` on new code.**  cc6502 5.19 still calls a function with
   an argument that shares the compiler's scratch when the caller
   forwards its own parameters beside the address of a local

@@ -53,6 +53,7 @@
 #include "sys/cio.h"
 #include "sys/gemdos.h"             /* gemdos_home */
 #include "sys/dos.h"                /* dos.kind: prog_get's straight read */
+#include "sys6502/keep6502.h"
 
 #define STATUS ((volatile unsigned char *)0x0600)
 
@@ -159,7 +160,7 @@ extern const char a6_file1[P6_FILELEN], a6_file2[P6_FILELEN];
 #define P6_BADF  0xC9                   /* not a .G6A */
 #define G6_BANKS 15                     /* the link block's g6_banks */
 #define G6_LINK  0xC000u
-static SECTION("bounce") uint8_t p6_buf[256];
+SECTION("bounce") uint8_t p6_buf[256];  /* src/sys6502/keep6502.c too */
 extern uint8_t cio_bank;                /* src/sys6502/cio6502.s */
 /* a bank's packed bytes, read into its top, unpacked from its start
  * (src/sys6502/far6502.s): 0, or 1 if they were bad */
@@ -282,17 +283,20 @@ static uint8_t prog_read(int16_t io, uint8_t own)
         return P6_BADF;
     got = 0;
     k = (uint8_t)(np * 4u + n * (packed ? 4u : 2u));
-    st = cio_read(io, p6_buf, k, &got);
+    st = cio_read(io, p6_buf + 6, k, &got);
     if (got != k)
         return P6_BADF;
+    keep6(KEEP_HDR, (uint8_t)(k + 6));
     for (k = 0; k < np; k++) {
-        at[k] = (uint16_t)(p6_buf[k * 4] | (p6_buf[k * 4 + 1] << 8));
-        len[k] = (uint16_t)(p6_buf[k * 4 + 2] | (p6_buf[k * 4 + 3] << 8));
+        uint8_t *q = p6_buf + 6 + k * 4;
+
+        at[k] = (uint16_t)(q[0] | (q[1] << 8));
+        len[k] = (uint16_t)(q[2] | (q[3] << 8));
         if (!g6_room(at[k], len[k]))
             return P6_BADF;
     }
     for (k = 0; k < n; k++) {
-        uint8_t *q = p6_buf + np * 4 + k * 2;
+        uint8_t *q = p6_buf + 6 + np * 4 + k * 2;
 
         lens[k] = (uint16_t)(q[0] | (q[1] << 8));
         outs[k] = lens[k];
@@ -373,12 +377,28 @@ BANK_DATA("far") static PROC *g6_cur;              /* the program running */
 BANK_DATA("far") static uint8_t g6_host;           /* A6 is the shell (host_loop) */
 BANK_DATA("far") static uint8_t g6_own, g6_isdesk;
 
+/* a name to keep6, whose bank cannot see this one's */
+static void keep_name(const char *p)
+{
+    uint8_t i;
+
+    for (i = 0; i < G6_RUNLEN; i++)
+        p6_buf[i] = (uint8_t)p[i];
+}
+
 static uint8_t prog_load(uint8_t own)
 {
     int16_t io;
     uint8_t st, i;
 
     if (g6_name[0]) {
+        if (g6_host) {                  /* kept from the last time? */
+            keep_name(g6_name);
+            if (keep6(KEEP_FIND, g6_isdesk)) {
+                p6_slot = p6_banks[0];
+                return CIO_OK;
+            }
+        }
         io = cio_open(g6_name, CIO_A_READ, 0);
     } else {                            /* the first: D1:, else D2: */
         io = cio_open(p6_file, CIO_A_READ, 0);
@@ -402,6 +422,9 @@ static uint8_t prog_load(uint8_t own)
         far_free_owner(own);
         p6_slot = 0;
         p6_nbanks = 0;
+    } else if (g6_host) {               /* before it runs and changes it */
+        keep_name(g6_name[0] ? g6_name : g6_desk);
+        keep6(KEEP_NEW, g6_isdesk);
     }
     return st;
 }
@@ -528,6 +551,7 @@ static void host_next(void)
 
     g6_cur = 0;
     far_free_owner(g6_own);
+    keep6(KEEP_END, g6_isdesk);         /* its banks and its data's copy stay */
     proc_drop(p);
     proc_input = proc_app;
     wm_new();

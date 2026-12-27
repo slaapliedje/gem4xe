@@ -43,7 +43,7 @@ LN6        = $(CAL6)/bin/ln6502
 CFLAGS6    = -O2 --core 6502 -I src -I src/vdi -DGEM4XE_BANKED -Werror=int-conversion
 B6         = build/b6502
 DEVANTIC6  = -DGEM4XE_DEV_IMPL -DGEM4XE_DEV_PREFIX=and_ -DGEM4XE_DEV_ANTIC
-HDRS6      = src/portab.h $(wildcard src/vdi/*.h src/sys/*.h src/antic/*.h src/aes/*.h)
+HDRS6      = src/sys6502/keep6502.h src/portab.h $(wildcard src/vdi/*.h src/sys/*.h src/antic/*.h src/aes/*.h)
 
 # the bank of each section, for bankasm.py and bankcheck.py: the same as
 # gem6502.scm's
@@ -149,7 +149,7 @@ A6_RES     = $(B6)/res/a6_aes.o $(B6)/res/stub6502.o $(B6)/res/anpack6502.o \
              $(B6)/res/a6farmem6502.o $(B6)/res/far6502s.o $(B6)/res/antic6502s.o $(B6)/res/gemdata.o $(B6)/res/ctx6502s.o \
              $(B6)/res/irq6502s.o $(B6)/res/gate6502s.o $(B6)/res/cio6502s.o $(B6)/res/enter6502s.o \
              $(B6)/res/g6z6502.o
-A6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf wind menu event ctrl proc appl grlib form a6tree a6ctx a6irq a6evt a6cio a6cfg abi abistub rsrc alert fsel fselrsc gemdos dos con clock dev_vbxe vbxe vbfont
+A6_UNITS   = vdi dev_antic antic font pointer v6farmem objc graf wind menu event ctrl proc appl grlib form a6tree a6ctx a6irq a6evt a6cio a6cfg abi abistub rsrc alert fsel fselrsc keep gemdos dos con clock dev_vbxe vbxe vbfont
 A6_PRE     = $(A6_UNITS:%=$(B6)/pre/%.o)
 A6_BANK    = $(A6_UNITS:%=$(B6)/a6bank/%.o)
 
@@ -186,6 +186,9 @@ $(B6)/w/alert.c:  ; @mkdir -p $(dir $@); printf '#pragma clang section text="rsr
 # copy that puts them in its far block (src/sys6502/fselrsc6502.c)
 $(B6)/w/fsel.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="fsel" rodata="fsel__bank"\n#include "../../../src/aes/fsel.c"\n' > $@
 $(B6)/w/fselrsc.c: ; @mkdir -p $(dir $@); printf '#pragma clang section text="antic" rodata="antic__bank"\n#include "../../../src/sys6502/fselrsc6502.c"\n' > $@
+# the kept programs and resources, in bank 7, which had the room
+$(B6)/w/keep.c:   ; @mkdir -p $(dir $@); printf '#pragma clang section text="objc"\n#include "../../../src/sys6502/keep6502.c"\n' > $@
+$(B6)/pre/keep.o:   $(B6)/w/keep.c src/sys6502/keep6502.c $(HDRS6)
 $(B6)/pre/fsel.o:   $(B6)/w/fsel.c src/aes/fsel.c build/fsel_rsc.h $(HDRS6)
 $(B6)/pre/fselrsc.o: $(B6)/w/fselrsc.c src/sys6502/fselrsc6502.c build/fsel_rsc.c $(HDRS6)
 # --no-inline: inlined, fs_input is one 7.6 KB function no bank has room for
@@ -238,9 +241,9 @@ $(B6)/pre/dos.o:    $(B6)/w/dos.c src/sys/dos.c $(HDRS6)
 $(B6)/pre/con.o:    $(B6)/w/con.c src/sys/con.c $(HDRS6)
 $(B6)/pre/clock.o:  $(B6)/w/clock.c src/sys/clock.c $(HDRS6)
 $(B6)/pre/wind.o $(B6)/pre/menu.o $(B6)/pre/event.o $(B6)/pre/proc.o $(B6)/pre/appl.o \
-$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o: EXTRA6 = -I src/aes -I build -I src/sys
+$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/keep.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o: EXTRA6 = -I src/aes -I build -I src/sys
 $(B6)/pre/wind.o $(B6)/pre/menu.o $(B6)/pre/event.o $(B6)/pre/proc.o $(B6)/pre/appl.o \
-$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o:
+$(B6)/pre/ctrl.o $(B6)/pre/grlib.o $(B6)/pre/form.o $(B6)/pre/a6tree.o $(B6)/pre/a6ctx.o $(B6)/pre/a6irq.o $(B6)/pre/a6evt.o $(B6)/pre/a6cio.o $(B6)/pre/a6cfg.o $(B6)/pre/abi.o $(B6)/pre/abistub.o $(B6)/pre/rsrc.o $(B6)/pre/alert.o $(B6)/pre/fsel.o $(B6)/pre/fselrsc.o $(B6)/pre/keep.o $(B6)/pre/gemdos.o $(B6)/pre/dos.o $(B6)/pre/con.o $(B6)/pre/clock.o:
 	@mkdir -p $(dir $@) $(B6)/asm
 	$(CC6) $(CFLAGS6) --no-cross-call $(EXTRA6) $(NOINL6) -c $< -o $@ \
 	    --assembly-source=$(B6)/asm/$(notdir $(@:.o=.s))
@@ -500,7 +503,7 @@ build/a6auto.xex: build/a6.xex
 	  assert d[-6:-2]==bytes([0xE0,2,0xE1,2]), 'no RUNAD at the end'; \
 	  open(sys.argv[2],'wb').write(d[:-6]+bytes([6,6,0x0C,6,1,0,0,0,0,0,2])+d[-6:])" $< $@
 build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
-                   build/desk6.g6a build/p6mprog.g6a build/cpanel6.g6a build/cpanel.rsc \
+                   build/desk6.g6a build/cpanel6.g6a build/cpanel.rsc \
                    build/general.rsc build/color.rsc build/fdos.elf build/fdboot.elf \
                    build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py \
                    build/calc6.g6a build/calc.rsc build/clock6.g6a build/clock.rsc \
@@ -520,6 +523,11 @@ release6: build/gem6502.atr build/gem6502-apps.atr
 # 64K XL with a 4 MB Axlon -- what a tester's machine does with it
 test-g6: build/gem6502.atr
 	python3 tests/emu/g6_floppy.py
+
+# programs kept between runs, and the seconds that saves
+test-d6keep: build/gem6502.atr
+	python3 tests/emu/d6_keep.py
+.PHONY: test-d6keep
 
 # ---- step 5f: the control panel as a 6502 program --------------------------
 # src/apps/cpanel.c with General and Color built in (src/apps/cpanel6.c is
