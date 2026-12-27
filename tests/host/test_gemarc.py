@@ -28,7 +28,7 @@ import tempfile
 import tomllib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-HOST = os.path.join(ROOT, "build", "arc_host")
+HOST = os.path.join(ROOT, os.environ.get("ARC_HOST", os.path.join("build", "arc_host")))
 
 problems = []
 

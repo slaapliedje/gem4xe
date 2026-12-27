@@ -144,11 +144,16 @@ DISKS = [
      "on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's "
      "640 x 240 if there is one and ANTIC's screen if not.  It carries "
      "the desktop, the Control Panel with General and Color, FUJINET, "
-     "the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; the "
-     "other applications and "
-     "the desk accessories are 65C816 programs so far and are not on "
-     "it.  The other files here are for "
+     "the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; "
+     "GemARC is on the 6502 applications floppy beside it, and the "
+     "desk accessories are 65C816 programs so far.  The other files here are for "
      "the 65C816 -- this one is the 6502's."),
+    ("gem6502-apps.atr", "disks/gem6502-apps.atr", "sdfs",
+     "**The 6502 applications floppy**: the 6502 programs with no room "
+     "left beside the system on the 6502 floppy -- GemARC, the ARC "
+     "archiver, so far -- each with its resource.  Not a boot disk: put "
+     "it in D2: (or any drive) beside the 6502 floppy and run the "
+     "program from its window."),
     ("gem4xe-6502.car", "gem4xe-6502.car", "car6",
      "**The 6502 cartridge**: the 6502 floppy above, whole, as an "
      "AtariMax 8 Mbit (1 MB) image, for the same stock 6502 with a memory "

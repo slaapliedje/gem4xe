@@ -888,13 +888,19 @@ test-edit: build/ed_host build/ed_host6 build/edit-test.atr build/desktop.sym
 	ED_HOST=build/ed_host6 python3 tests/host/test_edit.py
 	python3 tests/emu/edit.py
 
-test-gemarc: build/gemarc-test.atr build/arc_host
+test-gemarc: build/gemarc-test.atr build/arc_host build/arc_host6
 	python3 tests/host/test_gemarc.py
+	ARC_HOST=build/arc_host6 python3 tests/host/test_gemarc.py
 	python3 tests/emu/gemarc.py
 
 build/arc_host: src/apps/arccodec.c src/apps/arcfile.c src/apps/arccodec.h src/apps/arcfile.h tests/host/arc_host.c
 	@mkdir -p build
 	gcc -O1 -Wall -Wextra -I src/apps -o $@ src/apps/arccodec.c src/apps/arcfile.c tests/host/arc_host.c
+
+# the same, by the 6502's path: the tables and the list in a simulated far bank
+build/arc_host6: src/apps/arccodec.c src/apps/arcfile.c src/apps/arccodec.h src/apps/arcfile.h tests/host/arc_host.c
+	@mkdir -p build
+	gcc -O1 -Wall -Wextra -D__CALYPSI_TARGET_6502__ -I src/apps -o $@ src/apps/arccodec.c src/apps/arcfile.c tests/host/arc_host.c
 
 build/appsld/arccodec.o build/appsld/arcfile.o build/appsld/gemarc.o: \
     src/apps/arccodec.h src/apps/arcfile.h
@@ -2214,7 +2220,7 @@ build/gem4xe-sdk.tar.gz: $(SDK_FILES)
 # the commit unless you say otherwise.
 DIST ?= build/gem4xe-$(shell date +%F)-$(shell git rev-parse --short HEAD 2>/dev/null || echo local)
 DIST_DISKS = build/gem-mydos.atr build/gem-sys.atr build/gem-apps.atr build/gem-qed.atr build/gem-cf.img \
-             build/gem4xe-sys.car build/gem6502.atr build/gem4xe-6502.car
+             build/gem4xe-sys.car build/gem6502.atr build/gem6502-apps.atr build/gem4xe-6502.car
 DIST_SYS   = build/gem.xex build/desktop.g4a build/desktop.rsc \
              build/lang.rsc build/816.com build/hello_app.g4a build/gem4xe.cfg \
              build/prefs.rsc build/deskicon.rsc build/g4bench.g4a $(QED_FILES) \
@@ -2243,7 +2249,7 @@ VERSION := $(shell cat VERSION)
 RELEASE  = build/gem4xe-$(VERSION)
 
 release: $(DIST_SYS) $(QED_FILES) $(LANG_FILES) build/l2.fnt build/gem-cf.img build/gem-sys.atr build/gem-apps.atr build/gem-qed.atr \
-         build/gem4xe-sys.car build/gem6502.atr build/gem4xe-6502.car build/gem4xe-sdk.tar.gz \
+         build/gem4xe-sys.car build/gem6502.atr build/gem6502-apps.atr build/gem4xe-6502.car build/gem4xe-sdk.tar.gz \
          tools/mkdist.py tools/dist/README.md tools/mksdk.py
 	@python3 -c 'import sys; sys.exit(b"version $(VERSION)\0" not in open("build/desktop.rsc","rb").read())' \
 	    || { echo "build/desktop.rsc does not say version $(VERSION) (phase38.md)"; exit 1; }
@@ -2253,10 +2259,11 @@ release: $(DIST_SYS) $(QED_FILES) $(LANG_FILES) build/l2.fnt build/gem-cf.img bu
 	cp build/gem-qed.atr $(RELEASE)-qed.atr
 	cp build/gem4xe-sys.car $(RELEASE).car
 	cp build/gem6502.atr $(RELEASE)-6502.atr
+	cp build/gem6502-apps.atr $(RELEASE)-6502-apps.atr
 	cp build/gem4xe-6502.car $(RELEASE)-6502.car
 	cd build && sha256sum gem4xe-$(VERSION).tar.gz gem4xe-$(VERSION).zip gem4xe-$(VERSION).atr \
 	    gem4xe-$(VERSION)-apps.atr gem4xe-$(VERSION)-qed.atr gem4xe-$(VERSION).car \
-	    gem4xe-$(VERSION)-6502.atr gem4xe-$(VERSION)-6502.car > gem4xe-$(VERSION).sha256
+	    gem4xe-$(VERSION)-6502.atr gem4xe-$(VERSION)-6502-apps.atr gem4xe-$(VERSION)-6502.car > gem4xe-$(VERSION).sha256
 
 test-emu: 
 	python3 tests/emu/p0_probe.py

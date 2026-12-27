@@ -12,7 +12,13 @@
  * from Malloc, the resource goes far, and the only things in bank $00
  * are the file selector's two buffers, which must be (src/app/gem.h) --
  * they are on the stack, in fsel_ask.  Every word a person reads is in
- * GEMARC.RSC (tools/gemarcrsc.py). */
+ * GEMARC.RSC (tools/gemarcrsc.py).
+ *
+ * ON THE 6502 (GEMARC.G6A, tools/bsp6502/rules.mk) the same source: the
+ * tables, the buffers and the list are far addresses read through the
+ * kit's fa_ routines (arccodec.h's AR/AW, gem.h's FGET/FSET), and paths
+ * and the names to add are near -- a 6502 program's data is its own,
+ * under the ROM, not bank $00's pool. */
 #include "gem.h"
 #include "arcfile.h"
 #include "gemarcrsc.h"
@@ -23,11 +29,18 @@
 
 static WORD vh, wh = -1, wchar, hchar;
 static WORD wx, wy, ww, whh;        /* the window's work area */
-static OBJECT *menu;
+static GEMTREE menu;
 
-static ARC_ENTRY FAR *list;
+static ARC_EP list;
 static uint16_t nlist, top;         /* members, and the first one shown */
-static char FAR (*names)[ARC_NAMELEN];
+static ARC_NAMES names;
+#ifdef __CALYPSI_TARGET_6502__
+static char names6[ARC_ADD_MAX][ARC_NAMELEN];
+#endif
+
+/* A member's fields, wherever the list is (arcfile.h, ARC_EAT). */
+#define MEM(i, f)        FGET(ARC_ENTRY, ARC_EAT(list, (i)), f)
+#define MEM_SET(i, f, v) FSET(ARC_ENTRY, ARC_EAT(list, (i)), f, v)
 
 static char archive[PATHLEN];       /* the open archive's path, "" for none */
 static char lastdir[PATHLEN];       /* where the file selector starts */
@@ -46,15 +59,24 @@ static WORD work_out[57];
 
 /* -- small things ------------------------------------------------------------ */
 
-static char FAR *str(WORD i)
+static FPTR(const char) str(WORD i)
 {
-    char FAR *s = 0;
+    GEMADDR s = 0;
 
-    rsrc_gaddr(R_STRING, i, (void **)&s);
-    return s;
+    rsrc_gaddr(R_STRING, i, &s);
+    return FP_OF(const char, s);
 }
 
-static uint16_t slen(const char FAR *s)
+static uint16_t slen(FPTR(const char) s)
+{
+    uint16_t n = 0;
+
+    while (FAT(char, s, n))
+        n++;
+    return n;
+}
+
+static uint16_t nlen(const char *s)
 {
     uint16_t n = 0;
 
@@ -63,15 +85,17 @@ static uint16_t slen(const char FAR *s)
     return n;
 }
 
-static void scpy(char *d, const char FAR *s, uint16_t max)
+static void scpy(char *d, FPTR(const char) s, uint16_t max)
 {
     uint16_t k;
     char c;
 
-    for (k = 0; k < max - 1 && (c = s[k]) != 0; k++)
+    for (k = 0; k < max - 1 && (c = FAT(char, s, k)) != 0; k++)
         d[k] = c;
     d[k] = 0;
 }
+
+#define NEAR_S(p) FP_NEAR(const char, (p))
 
 /* A number in decimal, right-aligned in `w` places (0 for as it comes). */
 static uint16_t udec(char *d, uint32_t v, uint16_t w)
@@ -93,20 +117,20 @@ static uint16_t udec(char *d, uint32_t v, uint16_t w)
 
 /* A resource string with each '#' the next of `nums` and '@' `name`. */
 static void fill(char *d, uint16_t max, WORD which, const uint32_t *nums,
-                 const char FAR *name)
+                 FPTR(const char) name)
 {
-    const char FAR *s = str(which);
+    FPTR(const char) s = str(which);
     uint16_t k = 0, j;
     char c, t[12];
 
-    while ((c = *s++) != 0 && k < max - 12) {
+    while ((c = FNEXT(char, s)) != 0 && k < max - 12) {
         if (c == '#' && nums) {
             udec(t, *nums++, 0);
             for (j = 0; t[j]; j++)
                 d[k++] = t[j];
         } else if (c == '@' && name) {
-            for (j = 0; name[j] && k < max - 1; j++)
-                d[k++] = name[j];
+            for (j = 0; FAT(char, name, j) && k < max - 1; j++)
+                d[k++] = FAT(char, name, j);
         } else {
             d[k++] = c;
         }
@@ -135,27 +159,38 @@ static void dir_of(const char *path, char *dir)
 
 /* -- the platform under arcfile.c: GEMDOS ----------------------------------- */
 
-int pf_open(const char FAR *name)
+/* In the 6502's third bank, with main below: the first is full (BANK_TEXT
+ * is nothing on the 65C816). */
+BANK_TEXT("pb3")
+
+int pf_open(ARC_STR name)
 {
     LONG h = Fopen(name, 0);
     return h < 0 ? -1 : (int)h;
 }
 
-int pf_create(const char FAR *name)
+int pf_create(ARC_STR name)
 {
     LONG h = Fcreate(name, 0);
     return h < 0 ? -1 : (int)h;
 }
 
-long pf_read(int h, uint8_t FAR *buf, long n)
+long pf_read(int h, ARC_FP(uint8_t) buf, long n)
 {
     return Fread((WORD)h, n, buf);
 }
 
-long pf_write(int h, const uint8_t FAR *buf, long n)
+long pf_write(int h, ARC_FP(const uint8_t) buf, long n)
 {
     return Fwrite((WORD)h, n, buf);
 }
+
+#ifdef __CALYPSI_TARGET_6502__
+long pf_readn(int h, uint8_t *buf, long n)
+{
+    return Fread((WORD)h, n, buf);
+}
+#endif
 
 long pf_seek(int h, long offset)
 {
@@ -167,17 +202,17 @@ void pf_close(int h)
     Fclose((WORD)h);
 }
 
-int pf_delete(const char FAR *name)
+int pf_delete(ARC_STR name)
 {
     return Fdelete(name) < 0 ? -1 : 0;
 }
 
-int pf_rename(const char FAR *from, const char FAR *to)
+int pf_rename(ARC_STR from, ARC_STR to)
 {
     return Frename(from, to) < 0 ? -1 : 0;
 }
 
-void pf_stamp(const char FAR *name, uint16_t *date, uint16_t *time)
+void pf_stamp(ARC_STR name, uint16_t *date, uint16_t *time)
 {
     Fsetdta(&dta);
     if (Fsfirst(name, 0) == 0) {
@@ -202,12 +237,14 @@ void pf_setstamp(int h, uint16_t date, uint16_t time)
 
 static WORD progress_text;
 
-void arc_progress(const char FAR *name)
+void arc_progress(ARC_STR name)
 {
-    fill(info, sizeof info, progress_text, 0, name);
+    fill(info, sizeof info, progress_text, 0, NEAR_S(name));
     if (wh >= 0)
         wind_set_str(wh, WF_INFO, info);
 }
+
+BANK_TEXT("pb1")
 
 /* -- the window --------------------------------------------------------------- */
 
@@ -226,8 +263,8 @@ static void set_info(void)
         scpy(info, str(ST_NONE), sizeof info);
     } else {
         for (i = 0; i < nlist; i++) {
-            o += list[i].osize;
-            c += list[i].csize;
+            o += MEM(i, osize);
+            c += MEM(i, csize);
         }
         n[0] = nlist;
         n[1] = o;
@@ -253,32 +290,35 @@ static void set_slider(void)
 /* One member as a line of the list. */
 static void member_line(uint16_t i)
 {
-    ARC_ENTRY FAR *e = &list[i];
+    ARC_ENTRY e;
     uint16_t k = 0, j, d;
-    uint8_t m = e->method;
-    uint32_t n = m;
-    const char FAR *mn;
+    uint8_t m;
+    uint32_t n;
+    FPTR(const char) mn;
     char c;
 
-    for (j = 0; j < ARC_NAMELEN - 1 && (c = e->name[j]) != 0; j++)
+    arc_entry_get(&e, list, i);
+    m = e.method;
+    n = m;
+    for (j = 0; j < ARC_NAMELEN - 1 && (c = e.name[j]) != 0; j++)
         line[k++] = c;
     while (k < 12)
         line[k++] = ' ';
-    k += udec(line + k, e->osize, 9);
-    k += udec(line + k, e->csize, 9);
+    k += udec(line + k, e.osize, 9);
+    k += udec(line + k, e.csize, 9);
     line[k++] = ' ';
     line[k++] = ' ';
     if (m >= 1 && m <= 9) {
         mn = str((WORD)(ST_M1 + m - 1));
-        for (j = 0; mn[j]; j++)
-            line[k++] = mn[j];
+        for (j = 0; FAT(char, mn, j); j++)
+            line[k++] = FAT(char, mn, j);
     } else {
         fill(line + k, 20, ST_MX, &n, 0);
-        k += slen(line + k);
+        k += nlen(line + k);
     }
     while (k < 42)
         line[k++] = ' ';
-    d = e->date;                         /* DD-MM-YY */
+    d = e.date;                         /* DD-MM-YY */
     j = (uint16_t)(d & 31);
     line[k++] = (char)('0' + j / 10);
     line[k++] = (char)('0' + j % 10);
@@ -318,7 +358,7 @@ static void draw_list(void)
     y = (WORD)(wy + hchar);
     for (i = top; i < nlist && i < top + r; i++, y = (WORD)(y + hchar)) {
         member_line(i);
-        if (list[i].sel) {
+        if (MEM(i, sel)) {
             vsf_color(vh, 1);
             pxy[0] = wx;
             pxy[1] = y;
@@ -406,23 +446,26 @@ static WORD fsel_ask(WORD label, const char *mask, char *path, char *sel_out)
     WORD button = 0;
     uint16_t k, j;
 
-    scpy(p, lastdir, PATHLEN - 16);
-    k = slen(p);
+    char t[40];
+
+    scpy(p, NEAR_S(lastdir), PATHLEN - 16);
+    k = nlen(p);
     for (j = 0; mask[j]; j++)
         p[k++] = mask[j];
     p[k] = 0;
     s[0] = 0;
-    fsel_exinput(p, s, &button, str(label));
+    scpy(t, str(label), sizeof t);      /* the title near: the 6502 binding's */
+    fsel_exinput(p, s, &button, t);
     if (button != 1)
         return FALSE;
     dir_of(p, lastdir);
-    scpy(path, lastdir, PATHLEN);
-    k = slen(path);
+    scpy(path, NEAR_S(lastdir), PATHLEN);
+    k = nlen(path);
     for (j = 0; s[j] && k < PATHLEN - 1; j++)
         path[k++] = s[j];
     path[k] = 0;
     if (sel_out)
-        scpy(sel_out, s, 16);
+        scpy(sel_out, NEAR_S(s), 16);
     return TRUE;
 }
 
@@ -456,7 +499,10 @@ static void load(void)
         archive[0] = 0;
         nlist = 0;
     }
-    scpy(title, archive[0] ? archive : str(ST_TITLE), sizeof title);
+    if (archive[0])
+        scpy(title, NEAR_S(archive), sizeof title);
+    else
+        scpy(title, str(ST_TITLE), sizeof title);
     wind_set_str(wh, WF_NAME, title);
     set_info();
     menu_state();
@@ -465,7 +511,7 @@ static void load(void)
 
 static void open_archive(const char *path)
 {
-    scpy(archive, path, PATHLEN);
+    scpy(archive, NEAR_S(path), PATHLEN);
     dir_of(archive, lastdir);
     load();
 }
@@ -510,7 +556,7 @@ static void do_close(void)
 
 /* The member's name as a file here: upper case, letters, digits and '_'
  * -- an archive made elsewhere can carry a space ("ZMAG.40 ") or worse. */
-static void file_name(const char FAR *member, char *to)
+static void file_name(const char *member, char *to)
 {
     uint16_t k, n = 0;
     char c;
@@ -532,9 +578,10 @@ static void do_extract(WORD all)
     uint32_t ok = 0, bad = 0;
     WORD replace = 0;                   /* 0 not asked, 1 replace, 2 skip */
     int r;
+    ARC_ENTRY e;
 
     for (i = 0; i < nlist; i++)
-        if (all || list[i].sel)
+        if (all || MEM(i, sel))
             want++;
     if (!want) {
         alert(ST_NOSEL, 0);
@@ -544,10 +591,11 @@ static void do_extract(WORD all)
         return;
     dir_of(path, dir);
     for (i = 0; i < nlist; i++)
-        if ((all || list[i].sel) && list[i].method <= ARC_SQUASHED) {
-            file_name(list[i].name, fname);
-            scpy(path, dir, PATHLEN);
-            k = slen(path);
+        if ((all || MEM(i, sel)) && MEM(i, method) <= ARC_SQUASHED) {
+            arc_entry_get(&e, list, i);
+            file_name(e.name, fname);
+            scpy(path, NEAR_S(dir), PATHLEN);
+            k = nlen(path);
             for (j = 0; fname[j]; j++)
                 path[k++] = fname[j];
             path[k] = 0;
@@ -563,11 +611,12 @@ static void do_extract(WORD all)
     progress_text = ST_OUTING;
     graf_mouse(BUSYBEE, 0);
     for (i = 0; i < nlist; i++) {
-        if (!all && !list[i].sel)
+        if (!all && !MEM(i, sel))
             continue;
-        file_name(list[i].name, fname);
-        scpy(path, dir, PATHLEN);
-        k = slen(path);
+        arc_entry_get(&e, list, i);
+        file_name(e.name, fname);
+        scpy(path, NEAR_S(dir), PATHLEN);
+        k = nlen(path);
         for (j = 0; fname[j]; j++)
             path[k++] = fname[j];
         path[k] = 0;
@@ -576,7 +625,7 @@ static void do_extract(WORD all)
             if (Fsfirst(path, 0) == 0)
                 continue;
         }
-        r = arc_extract(archive, &list[i], path);
+        r = arc_extract(archive, ARC_EAT(list, i), path);
         if (r == ARC_OK)
             ok++;
         else
@@ -589,14 +638,14 @@ static void do_extract(WORD all)
     alert(ST_DONE, ok);
 }
 
-static WORD same_name(const char FAR *a, const char FAR *b)
+static WORD same_name(const char *a, FPTR(const char) b)
 {
     uint16_t k;
     char x, y;
 
     for (k = 0;; k++) {
         x = a[k];
-        y = b[k];
+        y = FAT(char, b, k);
         if (x >= 'a' && x <= 'z')
             x = (char)(x - 32);
         if (y >= 'a' && y <= 'z')
@@ -615,15 +664,15 @@ static void do_add(void)
     uint16_t n = 0, k, j;
     LONG e;
     int r;
-    const char FAR *t;
+    FPTR(const char) t;
 
     if (!fsel_ask(ST_TADD, "*.*", path, sel))
         return;
     dir_of(path, dir);
     dir_of(archive, temp);              /* the archive's own name, to skip */
-    file_name(archive + slen(temp), arcname);
-    scpy(spec, dir, PATHLEN);
-    k = slen(spec);
+    file_name(archive + nlen(temp), arcname);
+    scpy(spec, NEAR_S(dir), PATHLEN);
+    k = nlen(spec);
     if (wild(sel)) {
         const char *m = sel[0] ? sel : "*.*";
         for (j = 0; m[j]; j++)
@@ -633,18 +682,18 @@ static void do_add(void)
         for (e = Fsfirst(spec, 0); e == 0; e = Fsnext()) {
             if (dta.d_attrib & (FA_SUBDIR | FA_VOLUME))
                 continue;
-            if (same_name(dta.d_fname, arcname)
+            if (same_name(dta.d_fname, NEAR_S(arcname))
                 || same_name(dta.d_fname, str(ST_TEMP)))
                 continue;
             if (n == ARC_ADD_MAX) {
                 alert(ST_TOOMANY, ARC_ADD_MAX);
                 return;
             }
-            scpy(names[n], dta.d_fname, ARC_NAMELEN);
+            scpy(names[n], NEAR_S(dta.d_fname), ARC_NAMELEN);
             n++;
         }
     } else {
-        scpy(names[n], sel, ARC_NAMELEN);
+        scpy(names[n], NEAR_S(sel), ARC_NAMELEN);
         n++;
     }
     if (!n) {
@@ -652,10 +701,10 @@ static void do_add(void)
         return;
     }
     dir_of(archive, temp);
-    k = slen(temp);
+    k = nlen(temp);
     t = str(ST_TEMP);
-    for (j = 0; t[j]; j++)
-        temp[k++] = t[j];
+    for (j = 0; FAT(char, t, j); j++)
+        temp[k++] = FAT(char, t, j);
     temp[k] = 0;
     progress_text = ST_ADDING;
     graf_mouse(BUSYBEE, 0);
@@ -674,10 +723,10 @@ static void select_all(void)
     WORD any = FALSE;
 
     for (i = 0; i < nlist; i++)
-        if (!list[i].sel)
+        if (!MEM(i, sel))
             any = TRUE;
     for (i = 0; i < nlist; i++)
-        list[i].sel = (uint8_t)any;
+        MEM_SET(i, sel, (uint8_t)any);
     refresh();
 }
 
@@ -692,21 +741,21 @@ static void click(WORD mx, WORD my)
     i = (uint16_t)(top + row);
     if (i >= nlist)
         return;
-    list[i].sel = (uint8_t)!list[i].sel;
+    MEM_SET(i, sel, (uint8_t)!MEM(i, sel));
     redraw(wx, (WORD)(wy + hchar + row * hchar), ww, hchar);
 }
 
 static void about(void)
 {
-    OBJECT *t;
+    GEMTREE t;
     WORD x, y, w, h;
 
-    rsrc_gaddr(R_TREE, ADABOUT, (void **)&t);
+    rsrc_gaddr(R_TREE, ADABOUT, (GEMADDR *)&t);
     form_center(t, &x, &y, &w, &h);
     form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
     objc_draw(t, 0, 8, x, y, w, h);
     form_do(t, 0);
-    t[ABOK].ob_state = NORMAL;
+    TSET(t, ABOK, ob_state, NORMAL);
     form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
 }
 
@@ -775,21 +824,29 @@ static void arrowed(WORD how)
     }
 }
 
-static void *get(LONG n)
+BANK_TEXT("pb3")
+
+static LONG get(LONG n)
 {
     LONG a = Malloc(n);
-    return a > 0 ? (void *)(uint32_t)a : 0;
+    return a > 0 ? a : 0;
 }
+
+/* main's own buffers: not on the stack, which a 6502 program has 2 KB of
+ * (src/app/gemappm6502.scm) and every window of GemARC's runs on */
+static char cmd[130], tail[132];
 
 int main(void)
 {
-    char cmd[130], tail[132];
     WORD wbox, hbox, dx, dy, dw, dh, a, b;
     WORD msgb[8], mx, my, mb, ks, kr, br, ev, done = FALSE, n;
-    uint16_t FAR *prefix;
-    uint8_t FAR *suffix, *stack, *ib, *ob;
-    uint32_t FAR *hash;
-    uint16_t FAR *codes;
+    ARC_FP(uint16_t) prefix;
+    ARC_FP(uint8_t) suffix;
+    ARC_FP(uint8_t) stack;
+    ARC_FP(uint8_t) ib;
+    ARC_FP(uint8_t) ob;
+    ARC_FP(uint32_t) hash;
+    ARC_FP(uint16_t) codes;
 
     cmd[0] = 0;
     tail[0] = 0;
@@ -800,15 +857,19 @@ int main(void)
         appl_exit();
         return 1;
     }
-    prefix = (uint16_t FAR *)get(2L * ARC_LZW_ENTRIES);
-    suffix = (uint8_t FAR *)get(ARC_LZW_ENTRIES);
-    stack = (uint8_t FAR *)get(ARC_LZW_ENTRIES);
-    hash = (uint32_t FAR *)get(4L * ARC_HASH);
-    codes = (uint16_t FAR *)get(2L * ARC_HASH);
-    ib = (uint8_t FAR *)get(BUFSIZE);
-    ob = (uint8_t FAR *)get(BUFSIZE);
-    list = (ARC_ENTRY FAR *)get((LONG)sizeof(ARC_ENTRY) * MAXLIST);
+    prefix = FP_OF(uint16_t, get(2L * ARC_LZW_ENTRIES));
+    suffix = FP_OF(uint8_t, get(ARC_LZW_ENTRIES));
+    stack = FP_OF(uint8_t, get(ARC_LZW_ENTRIES));
+    hash = FP_OF(uint32_t, get(4L * ARC_HASH));
+    codes = FP_OF(uint16_t, get(2L * ARC_HASH));
+    ib = FP_OF(uint8_t, get(BUFSIZE));
+    ob = FP_OF(uint8_t, get(BUFSIZE));
+    list = FP_OF(ARC_ENTRY, get((LONG)sizeof(ARC_ENTRY) * MAXLIST));
+#ifdef __CALYPSI_TARGET_6502__
+    names = names6;
+#else
     names = (char FAR (*)[ARC_NAMELEN])get((LONG)ARC_NAMELEN * ARC_ADD_MAX);
+#endif
     if (!prefix || !suffix || !stack || !hash || !codes || !ib || !ob
         || !list || !names) {
         form_alert(1, str(ST_NOMEM));
@@ -822,7 +883,7 @@ int main(void)
     vh = graf_handle(&wchar, &hchar, &wbox, &hbox);
     v_opnvwk(work_in, &vh, work_out);
     vst_alignment(vh, 0, 5, &a, &b);    /* text hangs from its top */
-    rsrc_gaddr(R_TREE, ADMENU, (void **)&menu);
+    rsrc_gaddr(R_TREE, ADMENU, (GEMADDR *)&menu);
     menu_bar(menu, 1);
 
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
@@ -842,7 +903,7 @@ int main(void)
     Dgetpath(lastdir + 2, 0);
     lastdir[0] = (char)('A' + Dgetdrv());
     lastdir[1] = ':';
-    n = (WORD)slen(lastdir);
+    n = (WORD)nlen(lastdir);
     if (n < 3 || lastdir[n - 1] != '\\') {
         lastdir[n++] = '\\';
         lastdir[n] = 0;

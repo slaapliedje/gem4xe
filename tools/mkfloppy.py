@@ -42,7 +42,7 @@ Both stay double-sided, which the system alone no longer needs, so that
 the pair is one geometry: the XF551, every SIO emulator and every FAT
 loader read it, and SDX mounts it.
 
-  python3 tools/mkfloppy.py <out.atr> [--apps | --qed | --g6502] [--add FILE PATH]...
+  python3 tools/mkfloppy.py <out.atr> [--apps | --qed | --g6502 | --g6502-apps] [--add FILE PATH]...
   python3 tools/mkfloppy.py --batch system|apps <out.bat>
 
 The file tables and the batch files are tools/mkcf.py's own, so the pair
@@ -191,6 +191,19 @@ def build_6502(out, root=None):
     return build(out, (), None, root, G6502, [], (), "GEM6502", shell=False)
 
 
+# THE 6502 APPLICATIONS FLOPPY: what no longer fits beside the system on
+# the first (it is the 6502 cartridge's ROM disk too, tools/mkcar.py) --
+# not a boot disk, read in D2: or any drive, each program with its
+# resource beside it, where rsrc_load finds it (test-d6 runs CPANEL.G6A
+# from D2: that way).
+G6502_APPS = [("build/gemarc6.g6a", "GEMARC.G6A"),
+              ("build/gemarc.rsc", "GEMARC.RSC")]
+
+
+def build_6502_apps(out, root=None):
+    return build(out, (), None, root, G6502_APPS, [], (), "GEM6502A", fdos=False)
+
+
 def build_apps(out, root=None):
     return build(out, (), None, root, mkcf.APPS, mkcf.INSTALL_APPS,
                  mkcf.DIRS, "GEMAPPS", fdos=False)
@@ -216,6 +229,8 @@ def main(argv=None):
                     help="the applications floppy rather than the system's")
     ap.add_argument("--g6502", action="store_true",
                     help="the 6502 floppy (G6502): G4DOS and the 6502 system")
+    ap.add_argument("--g6502-apps", action="store_true",
+                    help="the 6502 applications floppy (G6502_APPS)")
     ap.add_argument("--qed", action="store_true",
                     help="QED's floppy (mkcf.QED)")
     ap.add_argument("--app", metavar="PROGRAM",
@@ -235,6 +250,8 @@ def main(argv=None):
         build_app(a.out, a.app, a.add)
     elif a.g6502:
         build_6502(a.out)
+    elif a.g6502_apps:
+        build_6502_apps(a.out)
     elif a.qed:
         build_qed(a.out)
     elif a.apps:

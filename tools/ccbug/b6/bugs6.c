@@ -68,6 +68,17 @@ static void show(const char *name, uint32_t want, uint32_t got)
 }
 #define SHOW(name, want, got)   show((name), (want), (got))
 
+/* C12: two calls' 16-bit results joined into a uint32_t with | come out
+ * as the first one twice (5.18.6 and 5.19, every -O): GemARC's le32 read
+ * 300 as $012C012C */
+uint8_t c12_le[4] = { 0x78, 0x56, 0x34, 0x12 };
+static uint16_t c12_le16(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[1] << 8)); }
+uint32_t c12_bug(const uint8_t *p) { return (uint32_t)c12_le16(p) | ((uint32_t)c12_le16(p + 2) << 16); }
+uint32_t c12_fix(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 int main(void)
 {
     SHOW("C1 (uint8_t)(k + 1), k = $7F, widened", 0x80, c1_bug(v7f));
@@ -86,6 +97,8 @@ int main(void)
     SHOW("C6 fix: one ({ }), pointer kept first", (unsigned)c6_buf, (unsigned)c6_fix(c6_buf));
     SHOW("C7 a[3] = a[1] + 13, a[1] = 1000     ", 1013, c7_bug());
     SHOW("C7 fix: through a local              ", 1013, c7_fix());
+    SHOW("C12 le16(p) | le16(p + 2) << 16      ", 0x12345678UL, c12_bug(c12_le));
+    SHOW("C12 fix: the four bytes, no calls    ", 0x12345678UL, c12_fix(c12_le));
     printf("END\n");
     return 0;
 }

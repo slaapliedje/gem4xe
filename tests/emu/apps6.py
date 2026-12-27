@@ -50,7 +50,7 @@ def sym(n, text):
 
 
 class Machine:
-    def __init__(self, name, work, more=()):
+    def __init__(self, name, work, more=(), files=()):
         """D1: the system, D2: the program, D3: on, `more` (paths).  Every
         disk is attached at launch and writable: what the program writes
         lands in the emulator's disk_state, which written() reads."""
@@ -61,6 +61,12 @@ class Machine:
         prog = os.path.join(work, "prog.atr")
         shutil.copy(os.path.join(BUILD, "a6d-aboot.atr"), boot)
         shutil.copy(os.path.join(BUILD, f"a6d-app-{name}.atr"), prog)
+        if files:                           # (NAME.EXT, bytes) onto D1:'s copy
+            img = atr.ATRImage.load(boot)
+            fs = atr.Dos2(img)
+            for fname, data in files:
+                fs.add_file(fname, data)
+            img.save(boot)
         tag = f"apps6-{name}"
         self.disks = [boot, prog] + list(more)
         self.state = {}
@@ -409,12 +415,123 @@ def edit(work):
     check(b"HELLO\x9bWORLD" in disk, "...holding HELLO, an Atari line end, WORLD")
 
 
+def gemarc(work):
+    print("GemARC, on a stock 6502 with a VBXE: an archive opened, taken out, put in")
+    import random
+    import subprocess
+    host = os.path.join(BUILD, "arc_host")
+    src = os.path.join(work, "src")
+    os.makedirs(src)
+    words = b"GEM ON THE ATARI EIGHT BIT, BANKED ON A 6502. ".split()
+    rnd = random.Random(6502)
+    text = b" ".join(rnd.choice(words) for _ in range(700)) + b"\x9b"
+    one = bytes(rnd.randrange(256) for _ in range(300))
+    for n, d in (("TEXT.TXT", text), ("ONE.DAT", one)):
+        open(os.path.join(src, n), "wb").write(d)
+    arc = os.path.join(work, "TEST.ARC")
+    subprocess.run([host, "a", arc, os.path.join(work, "t.tmp"), src + "/", "TEXT.TXT", "ONE.DAT"],
+                   check=True, capture_output=True)
+    made = [l.split()[:2] for l in
+            subprocess.run([host, "l", arc], capture_output=True, text=True).stdout.splitlines()]
+    check(made == [["ONE.DAT", "2"], ["TEXT.TXT", "8"]],
+          f"the host made TEST.ARC: ONE.DAT stored (2), TEXT.TXT crunched (8): {made}")
+    m = start("gemarc", work, files=[("TEST.ARC", open(arc, "rb").read())])
+
+    def info():
+        return m.mem("info", 40).split(b"\0")[0]
+
+    def typed(s):
+        for k in s:
+            m.b.key({".": "PERIOD"}.get(k, k))
+            m.b.frames(12)
+        m.b.key("RETURN")
+
+    def until_info(pred, what, limit):
+        return m.until(lambda: pred(info()), what, limit=limit)
+
+    # THE STACK'S LOW-WATER MARK: its bottom KB filled once GemARC waits,
+    # read at the end -- Add files' calls are its deepest (a 6502 program's
+    # 2 KB, src/app/gemappm6502.scm; DUP's 1 KB ran over)
+    cst = re.search(r"Section 'cstack'\s+placed at address ([0-9a-f]+)-([0-9a-f]+)", m.pmap)
+    cst_lo = int(cst.group(1), 16)
+    try:
+        m.until(lambda: m.word("wh") >= 0, "GemARC's window", limit=1500)
+        m.settle()
+        m.rom_out()
+        m.b.memload(cst_lo, b"\xA5" * 1024)
+        check(info().startswith(b"No archive"), f"no archive yet: {info()!r}")
+        # OPEN: ^O, the file selector in A:\, TEST.ARC typed
+        m.b.key("O", ctrl=True)
+        m.b.frames(600)
+        m.shot("selector")
+        typed("TEST.ARC")
+        until_info(lambda s: s.startswith(b"2 files"), "^O, TEST.ARC: listed", 4000)
+        m.settle()
+        check(m.word("nlist") == 2, f"two members listed (nlist {m.word('nlist')}); info {info()!r}")
+        m.shot("listed")
+        # EXTRACT: ^A selects both, ^E, the selector's OK on A:\ as it is
+        m.b.key("A", ctrl=True)
+        m.settle()
+        m.b.key("E", ctrl=True)
+        m.b.frames(600)
+        m.b.key("RETURN")
+        until_info(lambda s: s.startswith(b"Taking out"), "^E: taking out", 3000)
+        until_info(lambda s: s.startswith(b"2 files"), "...and done", 20000)
+        m.settle()
+        m.shot("extracted")
+        m.b.key("RETURN")                   # the "2 files taken out" alert
+        m.settle()
+        # ADD: ^I, TEXT.TXT typed (just taken out): put in again, replacing
+        m.b.key("I", ctrl=True)
+        m.b.frames(600)
+        typed("TEXT.TXT")
+        until_info(lambda s: s.startswith(b"Putting in"), "^I, TEXT.TXT: putting in", 3000)
+        until_info(lambda s: s.startswith(b"2 files"), "...and listed again", 40000)
+        m.settle()
+        check(m.word("nlist") == 2, f"still two members (nlist {m.word('nlist')})")
+        m.shot("added")
+        m.b.key("RETURN")                   # "1 files put in"
+        m.settle()
+        low = m.mem("info", 1) and (m.rom_out() or bytes(m.b.memdump(cst_lo, 1024)))
+        free = len(low) - len(low.lstrip(b"\xA5"))
+        check(free >= 128, f"the stack kept {free} bytes of its 2 KB unused (want 128 or more)")
+        n0 = m.started_count()
+        k = m.press("Q", lambda: m.ended(n0), ctrl=True)
+        check(m.ended(n0), f"^Q: GemARC returned ({k} tries)")
+    finally:
+        m.stop()
+    img = atr.ATRImage.load(m.state[m.disks[0]]) if os.path.exists(m.state[m.disks[0]]) else None
+    if not check(img is not None, "D1: was written"):
+        return
+    fs = atr.Dos2(img)
+    for n, d in (("TEXT.TXT", text), ("ONE.DAT", one)):
+        try:
+            got = fs.read(n)
+        except atr.ATRError:
+            got = None
+        check(got == d, f"{n} taken out byte for byte ({len(got) if got else None} of {len(d)})")
+    back = os.path.join(work, "BACK.ARC")
+    open(back, "wb").write(fs.read("TEST.ARC"))
+    lst = subprocess.run([host, "l", back], capture_output=True, text=True).stdout.split("\n")
+    check(len([l for l in lst if l]) == 2 and lst[0].split()[:2] == ["ONE.DAT", "2"]
+          and lst[1].split()[:2] == ["TEXT.TXT", "8"],
+          f"TEST.ARC as the 6502 wrote it lists ONE.DAT stored, TEXT.TXT crunched: {lst[:2]}")
+    out = os.path.join(work, "out")
+    os.makedirs(out)
+    x = subprocess.run([host, "x", back, out], capture_output=True, text=True)
+    check(x.returncode == 0 and open(os.path.join(out, "TEXT.TXT"), "rb").read() == text,
+          f"...and the host takes TEXT.TXT out of it as it was: {x.stdout.split()}")
+    check(not any("GEMARC" in str(n) and "TMP" in str(n) for n in fs.list()),
+          f"no GEMARC.TMP left behind: {fs.list()}")
+
+
 GATES = {"calc": calc, "clock": clock, "mines": mines,
-         "g4bench": g4bench, "diskutil": diskutil, "dup": dup, "edit": edit}
+         "g4bench": g4bench, "diskutil": diskutil, "dup": dup, "edit": edit,
+         "gemarc": gemarc}
 
 
-def start(name, work, more=()):
-    m = Machine(name, work, more)
+def start(name, work, more=(), files=()):
+    m = Machine(name, work, more, files)
     m.until(m.started, f"{name}: the system started the program")
     m.settle()
     return m

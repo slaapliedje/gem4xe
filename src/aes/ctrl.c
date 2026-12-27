@@ -112,6 +112,13 @@ void ct_arrow_stop(void)
     }
 }
 
+#ifdef __CALYPSI_TARGET_6502__
+/* The slider's elevator, for hctl_window: in ctl's bank, for the 6502's
+ * resident RAM is full.  The 65C816 has them on its stack: cc65816 has
+ * not the bug, and LoRAM not the four bytes (test_memory's budget). */
+BANK_DATA("ctl") static WORD elev_x, elev_y;
+#endif
+
 /* A press at (mx,my) on window wh's frame. */
 static void hctl_window(WORD wh, WORD mx, WORD my)
 {
@@ -119,7 +126,9 @@ static void hctl_window(WORD wh, WORD mx, WORD my)
     WINDOW *pwin = w_win(wh);
     WORD    x, y, w, h;
     WORD    wm, hm;
+#ifndef __CALYPSI_TARGET_6502__
     WORD    elev_x, elev_y;
+#endif
     WORD    kind;
     WORD    cpt, message, vert;
     WORD    gadget;
@@ -198,7 +207,11 @@ static void hctl_window(WORD wh, WORD mx, WORD my)
     case W_HSLIDE:
     case W_VSLIDE:
         /* W_ACTIVE is arranged so that cpt+1 is the bar's elevator:
-         * before it pages one way, past it the other */
+         * before it pages one way, past it the other.  elev_x and elev_y
+         * are statics on the 6502: a local's address was cc6502's C4 (tools/
+         * ccbug/b6) -- spilled as its high byte twice, so ob_offset wrote
+         * through a stray pointer and the page went whichever way an
+         * unset word said (tools/bsp6502/b6asm.py, the second form) */
         ob_offset(gl_awind, cpt + 1, &elev_x, &elev_y);
         if (cpt == W_HSLIDE) {
             if (!(mx < elev_x))

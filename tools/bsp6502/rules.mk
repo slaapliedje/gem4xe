@@ -509,7 +509,11 @@ build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/p
                    build/edit6.g6a build/edit.rsc
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
-release6: build/gem6502.atr
+# the second: the 6502 programs that do not fit beside the system
+build/gem6502-apps.atr: build/gemarc6.g6a build/gemarc.rsc tools/mkfloppy.py tools/atr.py
+	@rm -f $@
+	python3 tools/mkfloppy.py $@ --g6502-apps
+release6: build/gem6502.atr build/gem6502-apps.atr
 .PHONY: release6
 
 # that floppy, booted with nothing poked: ANTIC and VBXE at 1088K, and a
@@ -652,12 +656,13 @@ $(eval $(call app6,g4bench,g4bench:src/apps/g4bench.c:1 gemlib:src/app/gemlib.c:
 $(eval $(call app6,diskutil,diskutil:src/apps/diskutil.c:1 diskops:src/apps/diskops.c:1 mkfs:src/apps/mkfs.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/diskops.h src/apps/mkfs.h build/diskrsc.h))
 $(eval $(call app6,dup,dup:src/apps/dup.c:1 diskops:src/apps/diskops.c:2 mkfs:src/apps/mkfs.c:3 gemlib:src/app/gemlib.c:3,3,src/apps/diskops.h src/apps/mkfs.h build/duprsc.h))
 $(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/edbuf.h build/editrsc.h))
+$(eval $(call app6,gemarc,gemarc:src/apps/gemarc.c:1 arcfile:src/apps/arcfile.c:2 arccodec:src/apps/arccodec.c:2 gemlib:src/app/gemlib.c:3,3,src/apps/arccodec.h src/apps/arcfile.h build/gemarcrsc.h))
 
 # their gate (tests/emu/apps6.py): the system and the programs' resources
 # on the boot disk in D1:, where rsrc_load looks, and each program alone
 # on a disk of its own in D2: as the program the system starts at the go.
-APPS6 = calc clock mines g4bench diskutil dup edit
-APPS6_RSC = calc clock mines diskutil dup edit
+APPS6 = calc clock mines g4bench diskutil dup edit gemarc
+APPS6_RSC = calc clock mines diskutil dup edit gemarc
 build/a6d-aboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
                      $(APPS6_RSC:%=build/%.rsc)
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
@@ -669,7 +674,7 @@ build/a6d-app-%.atr: build/%6.g6a
 	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
 	@rm -f $@
 	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ P6PROG.G6A --sweep --compact
-test-apps6: build/a6d-aboot.atr $(APPS6:%=build/a6d-app-%.atr)
+test-apps6: build/a6d-aboot.atr $(APPS6:%=build/a6d-app-%.atr) build/arc_host
 	python3 tests/emu/apps6.py
 .PHONY: test-apps6
 

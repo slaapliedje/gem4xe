@@ -15,14 +15,15 @@
 #define SQ_EOF     256              /* squeeze's end of the member */
 #define HASH_EMPTY 0xFFFFFFFFUL
 
-static uint16_t FAR *tprefix;
-static uint8_t FAR *tsuffix;
-static uint8_t FAR *tstack;
-static uint32_t FAR *htab;
-static uint16_t FAR *codetab;
+static ARC_FP(uint16_t) tprefix;
+static ARC_FP(uint8_t) tsuffix;
+static ARC_FP(uint8_t) tstack;
+static ARC_FP(uint32_t) htab;
+static ARC_FP(uint16_t) codetab;
 
-void arc_tables(uint16_t FAR *prefix, uint8_t FAR *suffix, uint8_t FAR *stack,
-                uint32_t FAR *hash, uint16_t FAR *codes)
+void arc_tables(ARC_FP(uint16_t) prefix, ARC_FP(uint8_t) suffix,
+                ARC_FP(uint8_t) stack, ARC_FP(uint32_t) hash,
+                ARC_FP(uint16_t) codes)
 {
     tprefix = prefix;
     tsuffix = suffix;
@@ -158,8 +159,8 @@ static int unlzw(void)
     clear_flg = 0;
     goff = gsize = 0;
     for (k = 0; k < 256; k++) {
-        tprefix[k] = 0;
-        tsuffix[k] = (uint8_t)k;
+        AW16(tprefix, k, 0);
+        AW8(tsuffix, k, k);
     }
     oldcode = getcode();
     if (oldcode < 0)
@@ -182,25 +183,28 @@ static int unlzw(void)
         if ((uint16_t)code >= fe) {     /* the string being defined (KwKwK) */
             if ((uint16_t)code > fe)
                 return ARC_E_DATA;
-            tstack[sp++] = finchar;
+            AW8(tstack, sp, finchar);
+            sp++;
             code = oldcode;
         }
         while (code >= 256) {
-            s = tsuffix[code];
-            tstack[sp++] = s;
-            code = (int)tprefix[code];
+            s = AR8(tsuffix, code);
+            AW8(tstack, sp, s);
+            sp++;
+            code = (int)AR16(tprefix, code);
             if (sp >= ARC_LZW_ENTRIES)
                 return ARC_E_DATA;
         }
-        finchar = tsuffix[code];
+        finchar = AR8(tsuffix, code);
         emit(finchar);
         while (sp) {
-            s = tstack[--sp];
+            --sp;
+            s = AR8(tstack, sp);
             emit(s);
         }
         if (fe < maxmaxcode) {
-            tprefix[fe] = (uint16_t)oldcode;
-            tsuffix[fe] = finchar;
+            AW16(tprefix, fe, oldcode);
+            AW8(tsuffix, fe, finchar);
             free_ent = (uint16_t)(fe + 1);
         }
         oldcode = incode;
@@ -230,7 +234,7 @@ static int unsqueeze(void)
         hi = arc_in();
         if (hi < 0)
             return ARC_E_DATA;
-        tprefix[k] = (uint16_t)(lo | (hi << 8));
+        AW16(tprefix, k, lo | (hi << 8));
     }
     if (n == 0)
         return ARC_OK;
@@ -247,7 +251,7 @@ static int unsqueeze(void)
             b = cur & 1;
             cur >>= 1;
             left--;
-            v = tprefix[2 * i + b];
+            v = AR16(tprefix, 2 * i + b);
             i = (int)(int16_t)v;
             if (i >= n)
                 return ARC_E_DATA;
@@ -440,7 +444,7 @@ static void hash_clear(void)
     uint16_t k;
 
     for (k = 0; k < ARC_HASH; k++)
-        htab[k] = HASH_EMPTY;
+        AW32(htab, k, HASH_EMPTY);
 }
 
 static void lzw_start(uint8_t counting)
@@ -471,9 +475,9 @@ static void lzw_in(uint8_t c)
     }
     fcode = ((uint32_t)c << LZW_BITS) + ent;
     i = (int)(((uint16_t)c << 4) ^ ent);
-    h = htab[i];
+    h = AR32(htab, i);
     if (h == fcode) {
-        ent = codetab[i];
+        ent = AR16(codetab, i);
         return;
     }
     if (h != HASH_EMPTY) {
@@ -482,9 +486,9 @@ static void lzw_in(uint8_t c)
             i -= disp;
             if (i < 0)
                 i += ARC_HASH;
-            h = htab[i];
+            h = AR32(htab, i);
             if (h == fcode) {
-                ent = codetab[i];
+                ent = AR16(codetab, i);
                 return;
             }
             if (h == HASH_EMPTY)
@@ -494,9 +498,9 @@ static void lzw_in(uint8_t c)
     output((int)ent);
     ent = c;
     if (free_ent < maxmaxcode) {
-        codetab[i] = free_ent;
+        AW16(codetab, i, free_ent);
         free_ent++;
-        htab[i] = fcode;
+        AW32(htab, i, fcode);
     } else {
         hash_clear();
         free_ent = LZW_FIRST;

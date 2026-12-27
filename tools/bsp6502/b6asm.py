@@ -24,7 +24,21 @@ that does not exist (src/sys6502/farmem6502.c's far_bad stops there now).
 
 So: a call reached while an argument register (_Zp .. _Zp+7) last held a
 _LoadVspEA scratch address that went to the C stack, with no store to the
-register in between, is reported.  The assembly is the build's own
+register in between, is reported.
+
+THE SECOND FORM (5.19, GemARC's arc_add -> arc_list(archive, list, max,
+&n)): the address goes to the C stack as its high byte twice --
+
+        jsr  _LoadVspEA      ; ldx #_Zp: &n in _Zp, _Zp+1
+        ldy  #1
+        lda  zp:_Zp+1
+        sta  (_Vsp),y
+        dey
+        sta  (_Vsp),y        ; the low byte never loaded
+
+-- so the callee gets a pointer to nowhere it meant.  Two spills of one
+byte of a scratch address with no load between are reported too, at the
+call they precede, whatever happens to the register afterwards.  The assembly is the build's own
 (--assembly-source, every banked unit: build/b6502/asm/), so `make b6asm`
 builds the 6502 programs first.
 
@@ -47,6 +61,9 @@ SPILL = re.compile(r"sta\s+\(_Vsp\),y\s*$")
 STORE = re.compile(r"(?:sta|stx|sty)\s+zp:_Zp(?:\+(\d+))?\s*$")
 JSR = re.compile(r"jsr\s+(?:\.sameBank\s+)?(\S+)")   # 5.19: jsr .sameBank f
 END = re.compile(r"(?:rts|rti|jmp)\b")
+# anything else that changes A: what a spill after it stores is not the
+# byte the last lda zp:_Zp+k read
+SETS_A = re.compile(r"(?:lda|pla|txa|tya|adc|sbc|and|ora|eor|inc\s+a|dec\s+a|asl\s*a?$|lsr\s*a?$|rol\s*a?$|ror\s*a?$)\b")
 
 
 def scan_lines(lines, name="?"):
@@ -56,11 +73,13 @@ def scan_lines(lines, name="?"):
     scratch = {}                # register -> 'ea' (written) or 'spilled'
     pend = None                 # the ldx #_Zp+k waiting for _LoadVspEA
     last = None                 # the register the last lda zp:_Zp+k read
+    fresh = False               # no spill since that lda
+    half = set()                # scratch registers spilled as one byte twice
     for i, ln in enumerate(lines):
         s = ln.split(";", 1)[0].strip()
         m = LABEL.match(ln)
         if m and not ln[:1].isspace():
-            func, scratch, pend, last = m.group(1), {}, None, None
+            func, scratch, pend, last, half = m.group(1), {}, None, None, set()
             continue
         m = LDX.match(s)
         if m:
@@ -73,11 +92,18 @@ def scan_lines(lines, name="?"):
         m = LDA.match(s)
         if m:
             last = int(m.group(1) or 0)
+            fresh = True
+            continue
+        if SETS_A.match(s):
+            last = None
             continue
         if SPILL.match(s) and last is not None:
             for k in scratch:
-                if scratch[k] == "ea" and last in (k, k + 1):
+                if scratch[k] in ("ea", "spilled") and last in (k, k + 1):
+                    if not fresh:
+                        half.add(k)         # the same byte stored again
                     scratch[k] = "spilled"
+            fresh = False
             continue
         m = STORE.match(s)
         if m:
@@ -88,13 +114,14 @@ def scan_lines(lines, name="?"):
             continue
         m = JSR.match(s)
         if m and m.group(1) not in HELPERS:
-            bad = sorted(k for k, v in scratch.items() if v == "spilled" and k < ARGREGS)
+            bad = sorted(set(k for k, v in scratch.items() if v == "spilled" and k < ARGREGS)
+                         | half)
             if bad:
                 out.append((i + 1, func, m.group(1), bad))
-            scratch, pend = {}, None
+            scratch, pend, half = {}, None, set()
             continue
         if END.match(s):
-            scratch, pend = {}, None
+            scratch, pend, half = {}, None, set()
     return out
 
 
@@ -138,13 +165,43 @@ ARG6 = BAD.replace("ldx     #_Zp\n", "ldx     #_Zp+6\n").replace(
     "lda     zp:_Zp+1\n            sta     (_Vsp),y\n            dey\n            lda     zp:_Zp\n",
     "lda     zp:_Zp+7\n            sta     (_Vsp),y\n            dey\n            lda     zp:_Zp+6\n")
 
+# the second form, arc_add's call as 5.19 wrote it: &n spilled as its high
+# byte twice, _Zp then loaded with its argument -- still wrong
+HALF = """\
+arc_add:    ldx     #0
+            lda     #-2
+            jsr     _DecVsp
+            ldx     #_Zp
+            lda     #22
+            jsr     _LoadVspEA
+            ldy     #1
+            lda     zp:_Zp+1
+            sta     (_Vsp),y
+            dey
+            sta     (_Vsp),y
+            lda     zp:_Zp+34
+            sta     zp:_Zp
+            lda     zp:_Zp+35
+            sta     zp:_Zp+1
+            jsr     .sameBank arc_list
+            rts
+"""
+WHOLE = HALF.replace("""            dey
+            sta     (_Vsp),y
+            lda     zp:_Zp+34""", """            dey
+            lda     zp:_Zp
+            sta     (_Vsp),y
+            lda     zp:_Zp+34""")
+
 
 def self_test():
     fails = 0
     for name, text, want in (("bad", BAD, [(20, "ob_change", "ob_sst", [0])]),
                              ("bad, as 5.19 writes it", BAD519,
                               [(20, "ob_change", "ob_sst", [0])]),
-                             ("reloaded", GOOD, []), ("arg6", ARG6, [])):
+                             ("reloaded", GOOD, []), ("arg6", ARG6, []),
+                             ("half an address", HALF, [(16, "arc_add", "arc_list", [0])]),
+                             ("the whole address", WHOLE, [])):
         got = scan_lines(text.splitlines(), name)
         ok = got == want
         print(f"  {'ok' if ok else 'FAIL'}: {name}: {got}")

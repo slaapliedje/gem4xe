@@ -30,6 +30,41 @@
 #define FAR
 #endif
 
+/* THE CALLER'S MEMORY, reached three ways from one source: on the host a
+ * plain pointer, on the 65C816 a FAR one, and on the 6502 -- which has no
+ * far pointer -- a 32-bit address read and written a value at a time
+ * through the kit's fa_ routines (src/app/farm6502.s; docs/6502.md,
+ * 5c-2).  ARC_FP(T) is the type; AR/AW read and write element i.  Names
+ * and paths (ARC_STR) are near on the 6502, whose programs' data is not
+ * bank $00's 14 KB, and FAR elsewhere, as GemARC has always kept them. */
+#ifdef __CALYPSI_TARGET_6502__
+uint8_t  fa_rd8(uint32_t a);
+uint16_t fa_rd16(uint32_t a);
+uint32_t fa_rd32(uint32_t a);
+void     fa_wr8(uint32_t a, uint8_t v);
+void     fa_wr16(uint32_t a, uint16_t v);
+void     fa_wr32(uint32_t a, uint32_t v);
+void     fa_get(void *dst, uint32_t src, unsigned short n);
+void     fa_put(uint32_t dst, const void *src, unsigned short n);
+#define ARC_FP(T)        uint32_t
+#define ARC_STR          const char *
+#define AR8(p, i)        fa_rd8((p) + (uint32_t)(i))
+#define AW8(p, i, v)     fa_wr8((p) + (uint32_t)(i), (uint8_t)(v))
+#define AR16(p, i)       fa_rd16((p) + 2UL * (uint32_t)(i))
+#define AW16(p, i, v)    fa_wr16((p) + 2UL * (uint32_t)(i), (uint16_t)(v))
+#define AR32(p, i)       fa_rd32((p) + 4UL * (uint32_t)(i))
+#define AW32(p, i, v)    fa_wr32((p) + 4UL * (uint32_t)(i), (uint32_t)(v))
+#else
+#define ARC_FP(T)        T FAR *
+#define ARC_STR          const char FAR *
+#define AR8(p, i)        ((p)[i])
+#define AW8(p, i, v)     ((p)[i] = (v))
+#define AR16(p, i)       ((p)[i])
+#define AW16(p, i, v)    ((p)[i] = (v))
+#define AR32(p, i)       ((p)[i])
+#define AW32(p, i, v)    ((p)[i] = (v))
+#endif
+
 #define ARC_MARK      0x1A
 #define ARC_NAMELEN   13            /* "FILENAME.EXT" and its NUL */
 #define ARC_HDR_OLD   25            /* method 1: no original size */
@@ -60,8 +95,9 @@ int  arc_out_failed(void);          /* nonzero once a write has failed */
  * ARC_HASH of each hash word and code. */
 #define ARC_LZW_ENTRIES 8192
 #define ARC_HASH        5003
-void arc_tables(uint16_t FAR *prefix, uint8_t FAR *suffix, uint8_t FAR *stack,
-                uint32_t FAR *htab, uint16_t FAR *codetab);
+void arc_tables(ARC_FP(uint16_t) prefix, ARC_FP(uint8_t) suffix,
+                ARC_FP(uint8_t) stack, ARC_FP(uint32_t) htab,
+                ARC_FP(uint16_t) codetab);
 
 uint16_t arc_crc(uint16_t crc, uint8_t c);
 

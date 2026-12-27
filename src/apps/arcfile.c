@@ -5,11 +5,11 @@
 
 /* -- the streams the codecs read and write --------------------------------- */
 
-static uint8_t FAR *ibuf;
-static uint8_t FAR *obuf;
+static ARC_FP(uint8_t) ibuf;
+static ARC_FP(uint8_t) obuf;
 static uint16_t bsize;
 
-void arc_buffers(uint8_t FAR *in, uint8_t FAR *out, uint16_t size)
+void arc_buffers(ARC_FP(uint8_t) in, ARC_FP(uint8_t) out, uint16_t size)
 {
     ibuf = in;
     obuf = out;
@@ -55,7 +55,7 @@ int arc_in(void)
     }
     if (ilimited)
         iremain--;
-    c = ibuf[ipos];
+    c = AR8(ibuf, ipos);
     ipos++;
     return c;
 }
@@ -82,7 +82,7 @@ static void out_flush(void)
 
 void arc_out(uint8_t c)
 {
-    obuf[opos] = c;
+    AW8(obuf, opos, c);
     opos++;
     ocount++;
     if (opos == bsize)
@@ -113,7 +113,7 @@ static char upper(char c)
     return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
 }
 
-void arc_member_name(const char FAR *from, char *to)
+void arc_member_name(ARC_STR from, char *to)
 {
     uint16_t k = 0, n = 0, ext = 0;
     char c;
@@ -137,7 +137,7 @@ void arc_member_name(const char FAR *from, char *to)
 
 /* Two member names compared as ARC orders them: by their letters, case
  * not counted. */
-static int name_cmp(const char FAR *a, const char FAR *b)
+static int name_cmp(const char *a, ARC_STR b)
 {
     uint16_t k;
     char x, y;
@@ -160,9 +160,13 @@ static uint16_t le16(const uint8_t *p)
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
 
+/* Byte by byte, not two le16()s: cc6502 (5.18.6 and 5.19) joins two
+ * calls' results into one uint32_t as the first one twice, $012C012C for
+ * 300 (tools/ccbug/b6, C12). */
 static uint32_t le32(const uint8_t *p)
 {
-    return (uint32_t)le16(p) | ((uint32_t)le16(p + 2) << 16);
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8)
+         | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 /* One header at `pos`: 1 and *e filled, 0 at the end mark (or a file
@@ -176,7 +180,7 @@ static int header_at(int h, uint32_t pos, ARC_ENTRY *e, uint16_t *len)
 
     if (pf_seek(h, (long)pos) < 0)
         return 0;
-    got = pf_read(h, hb, (long)ARC_HDR);
+    got = pf_readn(h, hb, (long)ARC_HDR);
     if (got <= 0)
         return 0;
     if (hb[0] != ARC_MARK)
@@ -204,8 +208,12 @@ static int header_at(int h, uint32_t pos, ARC_ENTRY *e, uint16_t *len)
     return 1;
 }
 
-static void entry_put(ARC_ENTRY FAR *to, const ARC_ENTRY *e)
+void arc_entry_get(ARC_ENTRY *to, ARC_EP list, uint16_t i)
 {
+#ifdef __CALYPSI_TARGET_6502__
+    fa_get(to, ARC_EAT(list, i), (unsigned short)sizeof(ARC_ENTRY));
+#else
+    ARC_ENTRY FAR *e = &list[i];
     uint16_t k;
     char c;
 
@@ -214,16 +222,41 @@ static void entry_put(ARC_ENTRY FAR *to, const ARC_ENTRY *e)
         to->name[k] = c;
     }
     to->method = e->method;
-    to->sel = 0;
+    to->sel = e->sel;
     to->date = e->date;
     to->time = e->time;
     to->crc = e->crc;
     to->csize = e->csize;
     to->osize = e->osize;
     to->data = e->data;
+#endif
 }
 
-static int list_open(int h, ARC_ENTRY FAR *list, uint16_t max, uint16_t *n)
+void arc_entry_put(ARC_EP list, uint16_t i, const ARC_ENTRY *e)
+{
+#ifdef __CALYPSI_TARGET_6502__
+    fa_put(ARC_EAT(list, i), e, (unsigned short)sizeof(ARC_ENTRY));
+#else
+    ARC_ENTRY FAR *to = &list[i];
+    uint16_t k;
+    char c;
+
+    for (k = 0; k < ARC_NAMELEN; k++) {
+        c = e->name[k];
+        to->name[k] = c;
+    }
+    to->method = e->method;
+    to->sel = e->sel;
+    to->date = e->date;
+    to->time = e->time;
+    to->crc = e->crc;
+    to->csize = e->csize;
+    to->osize = e->osize;
+    to->data = e->data;
+#endif
+}
+
+static int list_open(int h, ARC_EP list, uint16_t max, uint16_t *n)
 {
     ARC_ENTRY e;
     uint32_t pos = 0;
@@ -240,21 +273,20 @@ static int list_open(int h, ARC_ENTRY FAR *list, uint16_t max, uint16_t *n)
         if (r == 0)
             break;
         if (count < max)
-            entry_put(&list[count], &e);
+            arc_entry_put(list, count, &e);
         count++;
         pos = e.data + e.csize;
     }
     if (count == 0) {                   /* the end mark alone, or nothing */
         uint8_t two[2];
-        if (pf_seek(h, 0) < 0 || pf_read(h, two, 2) != 2 || two[0] != ARC_MARK)
+        if (pf_seek(h, 0) < 0 || pf_readn(h, two, 2) != 2 || two[0] != ARC_MARK)
             return ARC_E_NOTARC;
     }
     *n = (count < max) ? count : max;
     return (count > max) ? ARC_E_FULL : ARC_OK;
 }
 
-int arc_list(const char FAR *path, ARC_ENTRY FAR *list, uint16_t max,
-             uint16_t *n)
+int arc_list(ARC_STR path, ARC_EP list, uint16_t max, uint16_t *n)
 {
     int h, r;
 
@@ -269,16 +301,24 @@ int arc_list(const char FAR *path, ARC_ENTRY FAR *list, uint16_t max,
 
 /* -- taking out ----------------------------------------------------------- */
 
-int arc_extract(const char FAR *archive, const ARC_ENTRY FAR *e,
-                const char FAR *out)
+int arc_extract(ARC_STR archive, ARC_EP ep, ARC_STR out)
 {
     int h, o, r;
     uint16_t crc;
-    uint32_t data = e->data, csize = e->csize, osize = e->osize;
-    uint16_t want = e->crc, date = e->date, time = e->time;
-    uint8_t method = e->method;
+    ARC_ENTRY e;
+    uint32_t data, csize, osize;
+    uint16_t want, date, time;
+    uint8_t method;
 
-    arc_progress(e->name);
+    arc_entry_get(&e, ep, 0);
+    data = e.data;
+    csize = e.csize;
+    osize = e.osize;
+    want = e.crc;
+    date = e.date;
+    time = e.time;
+    method = e.method;
+    arc_progress(e.name);
     h = pf_open(archive);
     if (h < 0)
         return ARC_E_OPEN;
@@ -311,7 +351,7 @@ int arc_extract(const char FAR *archive, const ARC_ENTRY FAR *e,
 /* -- putting in ------------------------------------------------------------ */
 
 /* An old member, header and data, byte for byte into the output. */
-static int copy_member(int a, const ARC_ENTRY FAR *e)
+static int copy_member(int a, const ARC_ENTRY *e)
 {
     uint8_t m = e->method;
     uint32_t hl = (m == ARC_STORED1) ? ARC_HDR_OLD : ARC_HDR;
@@ -327,7 +367,7 @@ static int copy_member(int a, const ARC_ENTRY FAR *e)
 
 static char path[160];                  /* not on the Atari's small stack */
 
-static int add_file(const char FAR *dir, const char FAR *name)
+static int add_file(ARC_STR dir, ARC_STR name)
 {
     char mname[ARC_NAMELEN];
     uint16_t k = 0, j, date = 0, time = 0;
@@ -381,19 +421,27 @@ static int add_file(const char FAR *dir, const char FAR *name)
     return ARC_OK;
 }
 
-int arc_add(const char FAR *archive, const char FAR *temp,
-            const char FAR *dir, char FAR (*names)[ARC_NAMELEN],
-            uint16_t count, ARC_ENTRY FAR *list, uint16_t max)
+/* arc_add's member count, static: its address beside arc_add's own
+ * parameters forwarded to arc_list was cc6502's C4 (tools/ccbug/b6) --
+ * the high byte of &n passed as both bytes, the count written into
+ * GemARC's data, and every old member dropped from the new archive. */
+static uint16_t add_n;
+
+int arc_add(ARC_STR archive, ARC_STR temp, ARC_STR dir, ARC_NAMES names,
+            uint16_t count, ARC_EP list, uint16_t max)
 {
     uint16_t n = 0, i = 0, j = 0, a1, b1;
     uint16_t order[ARC_ADD_MAX];
     int a = -1, t, r;
-    char FAR *x;
-    char FAR *y;
+    ARC_STR y;
+    char xn[ARC_NAMELEN];
+    ARC_ENTRY cur;
 
     if (count > ARC_ADD_MAX)
         return ARC_E_FULL;
-    r = arc_list(archive, list, max, &n);
+    add_n = 0;
+    r = arc_list(archive, list, max, &add_n);
+    n = add_n;
     if (r == ARC_E_NOTARC || r == ARC_E_FULL)
         return r;
     if (r == ARC_OK) {
@@ -407,9 +455,9 @@ int arc_add(const char FAR *archive, const char FAR *temp,
     for (i = 0; i < count; i++) {
         for (j = i; j > 0; j--) {
             a1 = order[j - 1];
-            x = names[a1];
+            arc_member_name(names[a1], xn);     /* near, for name_cmp */
             y = names[i];
-            if (name_cmp(x, y) <= 0)
+            if (name_cmp(xn, y) <= 0)
                 break;
             order[j] = a1;
         }
@@ -425,20 +473,21 @@ int arc_add(const char FAR *archive, const char FAR *temp,
     r = ARC_OK;
     i = j = 0;
     while (r == ARC_OK && (i < n || j < count)) {
+        if (i < n)
+            arc_entry_get(&cur, list, i);
         if (j < count) {
             b1 = order[j];
             y = names[b1];
-            if (i >= n || name_cmp(y, list[i].name) <= 0) {
-                char mname[ARC_NAMELEN];
-                arc_member_name(y, mname);
-                if (i < n && name_cmp(mname, list[i].name) == 0)
+            arc_member_name(y, xn);
+            if (i >= n || name_cmp(xn, cur.name) <= 0) {
+                if (i < n && name_cmp(xn, cur.name) == 0)
                     i++;                /* replaced */
                 r = add_file(dir, y);
                 j++;
                 continue;
             }
         }
-        r = copy_member(a, &list[i]);
+        r = copy_member(a, &cur);
         i++;
     }
     if (r == ARC_OK) {

@@ -316,10 +316,13 @@ def main(argv):
               "D2:'s window lists P6M.G6A and P6PROG.G6A by name")
         b.poke(STATUS + 0x40, 0)
         b.poke(STATUS + 0x62, 0)
-        click(P6M_ICON, 2, 0)
-        for _ in range(120):
-            b.frames(50)
-            if b.peek(STATUS + 0x40) == ord("a"):
+        for _ in range(3):                  # again if it only selected the
+            click(P6M_ICON, 2, 0)           # icon, as the panel's is below
+            for _ in range(120):
+                b.frames(50)
+                if b.peek(STATUS + 0x40) == ord("a"):
+                    break
+            if b.peek(STATUS + 0x3E) != starts0:
                 break
         starts1 = b.peek(STATUS + 0x3E)
         check(b.peek(STATUS + 0x40) == ord("a") and starts1 == starts0 + 1,
