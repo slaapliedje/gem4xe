@@ -488,7 +488,9 @@ build/a6auto.xex: build/a6.xex
 build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
                    build/desk6.g6a build/p6mprog.g6a build/cpanel6.g6a build/cpanel.rsc \
                    build/general.rsc build/color.rsc build/fdos.elf build/fdboot.elf \
-                   build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py
+                   build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py \
+                   build/calc6.g6a build/calc.rsc build/clock6.g6a build/clock.rsc \
+                   build/mines6.g6a build/mines.rsc
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
 release6: build/gem6502.atr
@@ -591,6 +593,64 @@ build/a6d-fboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/pre
 test-fuji6: build/a6d-fboot.atr build/a6d-fuji.atr
 	python3 tests/emu/fujinet.py --6502
 .PHONY: test-fuji6
+
+# ---- the applications as 6502 programs -----------------------------------
+# One recipe for a banked program, the shape of FUJINET's above: each
+# unit a source file put in a bank by a wrapper's section pragma, the
+# banks' assembly rewritten by bankasm.py and checked by bankcheck.py,
+# linked by gemappm6502.scm and packed into a .G6A.
+#   $(call app6,NAME,UNIT:SOURCE:BANK ...,BANKS,DEPS)
+# builds build/NAME6.g6a from the 65C816's own source.
+define app6_unit
+$(B6)/$(1)/w/$(2).c: ; @mkdir -p $$(dir $$@); printf '#pragma clang section text="pb$(4)"\n#include "../../../../$(3)"\n' > $$@
+endef
+define app6
+$(1)6_UNITS := $(foreach u,$(2),$(word 1,$(subst :, ,$(u))))
+$(1)6_BANKS := $(foreach b,$(shell seq 1 $(3)),--bank pb$(b)=$(b))
+$(1)6_OBJ   := $(P6M)/crt6502m.o $(P6M)/gemabi6502.o $(P6M)/farm6502.o $(P6M)/enter6502.o \
+               $$(foreach u,$$($(1)6_UNITS),$(B6)/$(1)/bank/$$(u).o)
+$(foreach u,$(2),$(eval $(call app6_unit,$(1),$(word 1,$(subst :, ,$(u))),$(word 2,$(subst :, ,$(u))),$(word 3,$(subst :, ,$(u))))))
+$(B6)/$(1)/asm/%.s: $(B6)/$(1)/w/%.c $(foreach u,$(2),$(word 2,$(subst :, ,$(u)))) $(4) src/app/gem.h src/portab.h
+	@mkdir -p $$(dir $$@)
+	$$(CC6) $$(KITFLAGS6) -I build -I src/apps --no-cross-call -c $$< -o $(B6)/$(1)/asm/$$*.tmp --assembly-source=$$@
+$(B6)/$(1)/$(1).idx: $$(foreach u,$$($(1)6_UNITS),$(B6)/$(1)/asm/$$(u).s) tools/bsp6502/bankasm.py
+	python3 tools/bsp6502/bankasm.py --index $$@ $$($(1)6_BANKS) $$(foreach u,$$($(1)6_UNITS),$(B6)/$(1)/asm/$$(u).s)
+$(B6)/$(1)/bank/%.o: $(B6)/$(1)/asm/%.s $(B6)/$(1)/$(1).idx tools/bsp6502/bankasm.py tools/bsp6502/bankcheck.py
+	@mkdir -p $$(dir $$@) $(B6)/$(1)/basm
+	python3 tools/bsp6502/bankasm.py $$< $(B6)/$(1)/basm/$$*.b.s --tu $$* $$($(1)6_BANKS) \
+	    --index $(B6)/$(1)/$(1).idx --trampoline _pcall --switch-in-bank --fast-frames
+	python3 tools/bsp6502/bankcheck.py --asm $(B6)/$(1)/basm/$$*.b.s $$($(1)6_BANKS) --index $(B6)/$(1)/$(1).idx
+	$$(AS6) --core 6502 $(B6)/$(1)/basm/$$*.b.s -o $$@
+build/$(1)6.elf: $$($(1)6_OBJ) src/app/gemappm6502.scm tools/bsp6502/bankcheck.py
+	$$(LN6) src/app/gemappm6502.scm $$($(1)6_OBJ) \
+	    -o $$@ $$(CAL6)/lib/clib-6502.a --verbose --list-file build/$(1)6.map > /dev/null
+	python3 tools/bsp6502/bankcheck.py build/$(1)6.map --elf $$@ || { rm -f $$@; exit 1; }
+build/$(1)6.g6a: build/$(1)6.elf tools/bsp6502/mkxex6502.py tools/mkxex.py
+	python3 tools/bsp6502/mkxex6502.py --g6a --pack $$< $$@
+endef
+
+$(eval $(call app6,calc,calcapp:src/apps/calcapp.c:1 calc:src/apps/calc.c:1 gemlib:src/app/gemlib.c:1,1,build/calcrsc.h))
+$(eval $(call app6,clock,clockapp:src/apps/clockapp.c:1 clock:src/apps/clock.c:1 gemlib:src/app/gemlib.c:1,1,build/clockrsc.h))
+$(eval $(call app6,mines,mines:src/apps/mines.c:1 minefld:src/apps/minefld.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/minefld.h build/minesrsc.h))
+
+# their gate (tests/emu/apps6.py): the system and the programs' resources
+# on the boot disk in D1:, where rsrc_load looks, and each program alone
+# on a disk of its own in D2: as the program the system starts at the go.
+APPS6 = calc clock mines
+build/a6d-aboot.atr: build/a6.xex build/desktop.rsc build/deskicon.rsc build/prefs.rsc \
+                     $(APPS6:%=build/%.rsc)
+	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
+	@rm -f $@
+	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ AUTORUN.SYS --sweep --compact \
+	    --add build/desktop.rsc DESKTOP.RSC --add build/deskicon.rsc DESKICON.RSC --add build/prefs.rsc PREFS.RSC \
+	    $(foreach a,$(APPS6),--add build/$(a).rsc $(shell echo $(a) | tr a-z A-Z).RSC)
+build/a6d-app-%.atr: build/%6.g6a
+	@test -n "$(SRC_MYDOS)" || { echo "no MyDOS fixture: set [dos].mydos in fixtures.toml"; exit 1; }
+	@rm -f $@
+	python3 tools/mkdisk.py "$(SRC_MYDOS)" $< $@ P6PROG.G6A --sweep --compact
+test-apps6: build/a6d-aboot.atr $(APPS6:%=build/a6d-app-%.atr)
+	python3 tests/emu/apps6.py
+.PHONY: test-apps6
 
 # cc6502's generated assembly, for a call made with a scratch argument
 # (tools/bsp6502/b6asm.py; Calypsi 5.19 still does it): every banked

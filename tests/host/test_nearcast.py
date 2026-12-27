@@ -33,18 +33,18 @@ class NearCast(unittest.TestCase):
 
     def test_it_can_fail(self):
         """Put the fault back and require the tool to find it."""
-        src = os.path.join(ROOT, "src", "apps", "calc.c")
+        src = os.path.join(ROOT, "src", "apps", "clock.c")
         with open(src, "r", errors="replace") as f:
             text = f.read()
-        broken = text.replace("(TEDINFO *)(uint32_t)tree[CDISP]",
-                              "(TEDINFO *)(uint16_t)tree[CDISP]")
+        broken = text.replace("(uint32_t)TGET(tree, obj, ob_spec.index)",
+                              "(uint16_t)TGET(tree, obj, ob_spec.index)")
         self.assertNotEqual(broken, text,
-                            "src/apps/calc.c no longer has the line this "
+                            "src/apps/clock.c no longer has the line this "
                             "test breaks; point it at another one")
         with tempfile.TemporaryDirectory() as d:
             apps = os.path.join(d, "src", "apps")
             os.makedirs(apps)
-            with open(os.path.join(apps, "calc.c"), "w") as f:
+            with open(os.path.join(apps, "clock.c"), "w") as f:
                 f.write(broken)
             # the tool resolves its own ROOT from __file__, so run a copy
             # of it that looks at the temporary tree instead
@@ -61,7 +61,7 @@ class NearCast(unittest.TestCase):
         self.assertEqual(r.returncode, 1,
                          "the truncation was put back and nearcast.py did "
                          "not report it:\n" + r.stdout + r.stderr)
-        self.assertIn("calc.c", r.stdout)
+        self.assertIn("clock.c", r.stdout)
 
     def test_it_honours_a_stated_reason(self):
         """A cast marked nearcast-ok: is left alone -- so the escape hatch

@@ -33,27 +33,34 @@
 static WORD work_in[11] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 };
 static WORD work_out[57];
 
-static OBJECT *tree;
+static GEMTREE tree;
 static WORD hour, minute, second;
 static WORD day, month, year;               /* year is the century's two */
 
-static char *field(WORD obj)
+/* A field's TEDINFO; its text and its template are far on the 6502. */
+static FPTR(TEDINFO) ted_of(WORD obj)
 {
-    TEDINFO *ted = (TEDINFO *)(uint32_t)tree[obj].ob_spec.index;
-
-    return (char *)(uint32_t)ted->te_ptext;
+    return FP_OF(TEDINFO, (uint32_t)TGET(tree, obj, ob_spec.index));
 }
+
+#define FIELDW 32                           /* longer than any template */
 
 /* Three numbers into the runs of underscores of a field's template, in
  * the template's order: the resource decides the separators and the
- * order, this decides only what the numbers are. */
+ * order, this decides only what the numbers are.  Built here, near,
+ * from a near copy of the template, and then put in the field. */
 static void fill(WORD obj, WORD a, WORD b, WORD c)
 {
-    TEDINFO *ted = (TEDINFO *)(uint32_t)tree[obj].ob_spec.index;
-    const char *t = (const char *)(uint32_t)ted->te_ptmplt;
-    char *d = field(obj);
+    FPTR(TEDINFO) ted = ted_of(obj);
+    FPTR(char) tp = FP_OF(char, (uint32_t)FGET(TEDINFO, ted, te_ptmplt));
+    FPTR(char) dp = FP_OF(char, (uint32_t)FGET(TEDINFO, ted, te_ptext));
+    char t[FIELDW], d[FIELDW];
     WORD v[3], n = 0, i = 0;
 
+    for (i = 0; i < FIELDW - 1 && (t[i] = FAT(char, tp, i)) != 0; i++)
+        ;
+    t[i] = 0;
+    i = 0;
     v[0] = a;
     v[1] = b;
     v[2] = c;
@@ -78,6 +85,8 @@ static void fill(WORD obj, WORD a, WORD b, WORD c)
         }
     }
     d[i] = 0;
+    for (n = 0; n <= i; n++)
+        FPUT(char, dp, n, d[n]);
 }
 
 /* What GEMDOS says, into the six numbers. */
@@ -119,7 +128,7 @@ WORD clock_start(void)
 {
     if (!rsrc_load("CLOCK.RSC"))
         return FALSE;
-    rsrc_gaddr(R_TREE, ADCLOCK, (void **)&tree);
+    rsrc_gaddr(R_TREE, ADCLOCK, (GEMADDR *)&tree);
     return TRUE;
 }
 

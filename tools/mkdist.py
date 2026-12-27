@@ -143,9 +143,10 @@ DISKS = [
      "an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine "
      "on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's "
      "640 x 240 if there is one and ANTIC's screen if not.  It carries "
-     "the desktop, the Control Panel with General and Color, and "
-     "FUJINET; the other applications and the desk accessories are "
-     "65C816 programs and are not on it.  The other files here are for "
+     "the desktop, the Control Panel with General and Color, FUJINET, "
+     "the Calculator, the Clock and Mines; the other applications and "
+     "the desk accessories are 65C816 programs so far and are not on "
+     "it.  The other files here are for "
      "the 65C816 -- this one is the 6502's."),
     ("gem4xe-6502.car", "gem4xe-6502.car", "car6",
      "**The 6502 cartridge**: the 6502 floppy above, whole, as an "

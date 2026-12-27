@@ -171,7 +171,13 @@ G6502 = [("build/a6auto.xex", "GEM.COM"),
          ("build/general.rsc", "GENERAL.RSC"),
          ("build/color.rsc", "COLOR.RSC"),
          ("build/fujinet6.g6a", "FUJINET.G6A"),
-         ("build/fujinet.rsc", "FUJINET.RSC")]
+         ("build/fujinet.rsc", "FUJINET.RSC"),
+         ("build/calc6.g6a", "CALC.G6A"),
+         ("build/calc.rsc", "CALC.RSC"),
+         ("build/clock6.g6a", "CLOCK.G6A"),
+         ("build/clock.rsc", "CLOCK.RSC"),
+         ("build/mines6.g6a", "MINES.G6A"),
+         ("build/mines.rsc", "MINES.RSC")]
 
 
 def build_6502(out, root=None):

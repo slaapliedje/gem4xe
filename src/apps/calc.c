@@ -30,7 +30,7 @@
 static WORD work_in[11] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 };
 static WORD work_out[57];                   /* 45 words and 12 of points */
 
-static OBJECT *tree;
+static GEMTREE tree;
 static LONG    acc;                         /* what has been entered so far */
 static LONG    shown;                       /* ...and what the display says */
 static WORD    pending;                     /* the operator waiting, an index */
@@ -50,31 +50,36 @@ static WORD    fresh;                       /* the next digit starts a number */
  * The program build is small-data and its resource IS near, so uint32_t
  * changes nothing there.  Fourteenth of its kind today -- see the
  * (uint16_t) casts fixed in src/desk/ the same afternoon. */
-static char *disp_text(void)
+static FPTR(char) disp_text(void)
 {
-    TEDINFO *ted = (TEDINFO *)(uint32_t)tree[CDISP].ob_spec.index;
+    FPTR(TEDINFO) ted = FP_OF(TEDINFO, (uint32_t)TGET(tree, CDISP, ob_spec.index));
 
-    return (char *)(uint32_t)ted->te_ptext;
+    return FP_OF(char, (uint32_t)FGET(TEDINFO, ted, te_ptext));
 }
 
 /* A signed LONG into the display, right-aligned in its places -- the
  * desktop's inf_numset, with room for the sign. */
 static void show(LONG value)
 {
-    char *text = disp_text();
+    FPTR(char) text = disp_text();
     LONG v = value < 0 ? -value : value;
     WORD i = DISP_PLACES;
 
     shown = value;
-    text[i] = 0;
+    FPUT(char, text, i, 0);
     do {
-        text[--i] = (char)('0' + (WORD)(v % 10));
+        --i;
+        FPUT(char, text, i, (char)('0' + (WORD)(v % 10)));
         v /= 10;
     } while (v && i > 0);
-    if (value < 0 && i > 0)
-        text[--i] = '-';
-    while (i > 0)
-        text[--i] = ' ';
+    if (value < 0 && i > 0) {
+        --i;
+        FPUT(char, text, i, '-');
+    }
+    while (i > 0) {
+        --i;
+        FPUT(char, text, i, ' ');
+    }
 }
 
 /* Which digit a key is.  The resource's order is the panel's reading
@@ -166,7 +171,7 @@ WORD calc_start(void)
 {
     if (!rsrc_load("CALC.RSC"))
         return FALSE;
-    rsrc_gaddr(R_TREE, ADCALC, (void **)&tree);
+    rsrc_gaddr(R_TREE, ADCALC, (GEMADDR *)&tree);
     clear();
     return TRUE;
 }
@@ -204,7 +209,7 @@ void calc_panel(void)
 
     while (!done) {
         obj = form_do(tree, 0);
-        tree[obj].ob_state = (UWORD)(tree[obj].ob_state & ~SELECTED);
+        TSET(tree, obj, ob_state, (UWORD)(TGET(tree, obj, ob_state) & ~SELECTED));
         objc_draw(tree, obj, 1, x, y, w, h);
         switch (obj) {
         case CQUIT:

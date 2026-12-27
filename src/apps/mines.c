@@ -48,7 +48,7 @@ static const WORD num_pen[9] = { 1, 4, 11, 2, 12, 10, 13, 1, 9 };
  * the menu tree, the level and whether there is colour. */
 WORD fx, fy, cw, chh;
 WORD level, wh = -1, colour;
-OBJECT *menu;
+GEMTREE menu;
 static WORD vh, wchar, hchar;
 static WORD wx, wy, ww, whh;            /* the window's work area */
 static WORD dx, dy, dw, dh;             /* the desk's */
@@ -61,22 +61,24 @@ static WORD work_out[57];
 
 /* -- words ------------------------------------------------------------------ */
 
-static char *str(WORD i)
+/* A resource string where rsrc_gaddr leaves it: a far address on the
+ * 6502, a pointer on the 65C816, either of which the calls take. */
+static GEMADDR str(WORD i)
 {
-    char *s = 0;
+    GEMADDR s = 0;
 
-    rsrc_gaddr(R_STRING, i, (void **)&s);
+    rsrc_gaddr(R_STRING, i, &s);
     return s;
 }
 
 /* A resource string with each '#' the next of nums, signed. */
 static void fill(char *d, uint16_t max, WORD which, const LONG *nums)
 {
-    const char *s = str(which);
+    FPTR(char) s = FP_OF(char, str(which));
     uint16_t k = 0, n;
     char c, t[12];
 
-    while ((c = *s++) != 0 && k < max - 13) {
+    while ((c = FNEXT(char, s)) != 0 && k < max - 13) {
         if (c != '#') {
             d[k++] = c;
             continue;
@@ -547,15 +549,15 @@ static void click(WORD mx, WORD my, WORD mb, WORD ks)
 
 static void about(void)
 {
-    OBJECT *t;
+    GEMTREE t;
     WORD x, y, w, h;
 
-    rsrc_gaddr(R_TREE, ADABOUT, (void **)&t);
+    rsrc_gaddr(R_TREE, ADABOUT, (GEMADDR *)&t);
     form_center(t, &x, &y, &w, &h);
     form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
     objc_draw(t, 0, 8, x, y, w, h);
     form_do(t, 0);
-    t[ABOK].ob_state = NORMAL;
+    TSET(t, ABOK, ob_state, NORMAL);
     form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
 }
 
@@ -601,7 +603,7 @@ int main(void)
     v_opnvwk(work_in, &vh, work_out);
     colour = (WORD)(work_out[13] >= 16);
     vst_alignment(vh, 0, 5, &a, &b);    /* text hangs from its top */
-    rsrc_gaddr(R_TREE, ADMENU, (void **)&menu);
+    rsrc_gaddr(R_TREE, ADMENU, (GEMADDR *)&menu);
     wind_get(0, WF_WORKXYWH, &dx, &dy, &dw, &dh);
     square_size();
     measure_info();

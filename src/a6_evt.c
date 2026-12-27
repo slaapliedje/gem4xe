@@ -368,6 +368,7 @@ SECTION("page5") char g6_run[G6_RUNLEN];
 BANK_DATA("far") static char g6_name[G6_RUNLEN];   /* what prog_load opens */
 BANK_DATA("far") static char g6_desk[G6_RUNLEN];   /* the desktop's file */
 BANK_DATA("far") static PROC *g6_cur;              /* the program running */
+BANK_DATA("far") static uint8_t g6_host;           /* A6 is the shell (host_loop) */
 BANK_DATA("far") static uint8_t g6_own, g6_isdesk;
 
 static uint8_t prog_load(uint8_t own)
@@ -439,6 +440,18 @@ static uint8_t prog_start(void)
         return CIO_OK;
     }
     proc_name(p, "P6PROG");
+    /* THE INPUT AND THE BARE DESK ARE ITS, as the 65C816's are the
+     * program's by construction: there it runs as record 0, proc_app,
+     * which the events go to and wm_owner answers for the desk.  Here
+     * record 0 is A6, so a program with no window and no form of its own
+     * -- the clock's panel -- never saw a key or a press (test-apps6).
+     * host_next gives both back -- so only when A6 is the shell; the
+     * gates' program beside A6's own windows (STATUS 1) is never cleared
+     * away, and the input left with it once it ended went nowhere. */
+    if (g6_host) {
+        proc_input = p;
+        w_win(DESKWH)->w_owner = proc_pid(p);
+    }
     g6_cur = p;
     ctx_switch(&p->p_ctx);
     p->p_stat = P_LIVE;
@@ -598,6 +611,7 @@ void a6_events(void)
         wm_close(1);
         wm_delete(1);
         g6_isdesk = 1;
+        g6_host = 1;
         host_run();
         host_loop();                    /* never returns */
     }

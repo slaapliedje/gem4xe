@@ -139,8 +139,11 @@ def main(argv):
                 sh = shared()
                 check(b" D1:\\*.* " in sh, f"{what}: D1:'s window opened")
                 if axlon:
-                    check(b"CPANEL.G6A" in sh and b"NOTCART" not in sh,
-                          f"{what}: D1: is the cartridge's (CPANEL.G6A listed), not "
+                    # whichever of the cartridge's programs the window
+                    # has room for: ANTIC's shows the first few by name
+                    ours = [n for n in (b"CALC.G6A", b"CLOCK.G6A", b"CPANEL.G6A") if n in sh]
+                    check(ours and b"NOTCART" not in sh,
+                          f"{what}: D1: is the cartridge's ({b', '.join(ours).decode()} listed), not "
                           f"the disk in drive 1 (NOTCART.TXT)")
             finally:
                 emu.stop()
