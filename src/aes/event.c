@@ -513,7 +513,14 @@ void ct_poll(void)
  * process's, so it must be allowed to finish. */
 WORD ct_idle(void)
 {
-    return !ct_inside && !ct_owns && !ct_click && button == 0;
+    return ct_quiet() && button == 0;
+}
+
+/* ...and when the control manager has no part in one: a button may be
+ * down, but in the application's own rectangle (proc_pass, src/aes/proc.c). */
+WORD ct_quiet(void)
+{
+    return !ct_inside && !ct_owns && !ct_click;
 }
 
 /* One poll of the devices, the control manager's turn, and then somebody

@@ -25,7 +25,10 @@
  * the mouse belongs to it until the button comes up, which is GEM's own
  * rule (set_mown refuses to transfer with a button down) and here also a
  * practical one: ct_run is a call nested in the application's wait and
- * its state is the AES's, not the process's.
+ * its state is the AES's, not the process's.  One turn does change with
+ * a button down: a press in a program's own window goes to the input's
+ * owner at once when another process's poll saw it (proc_pass).  Gated by
+ * the drag in tests/emu/apps6.py's EDIT.
  *
  * HOW BIG.  The Desk box has six accessory slots because the resource
  * has eight children and the AES rebuilds the chain by index

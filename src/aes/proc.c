@@ -216,8 +216,20 @@ static WORD proc_pass(void)
 
     if (proc_n < 2)
         return FALSE;
-    if (!ct_idle())
-        return FALSE;               /* a gesture is in flight: see proc.h */
+    if (!ct_idle()) {
+        /* A gesture is in flight: see proc.h.  But the press that began
+         * it may have been seen by THIS process's poll and belong to the
+         * input's owner, whose wait it has ended (bchange, event.c).  The
+         * owner gets the turn now: until this was here it got it when the
+         * button came up, and with an accessory loaded a drag in a
+         * program's window was seen only once it was over. */
+        p = proc_input;
+        if (p == rlr || !ct_quiet() || !(p->p_evwait & MU_BUTTON) || !p->p_bwdone)
+            return FALSE;
+        proc_turns++;
+        ctx_switch(&p->p_ctx);
+        return TRUE;
+    }
 
     here = proc_pid(rlr);
     for (i = 1; i < proc_n; i++) {

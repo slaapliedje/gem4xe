@@ -796,6 +796,7 @@ WORD mq_get(WORD *msg);         /* the running process's; FALSE if empty */
 WORD mq_count(void);
 WORD *gl_appqueue(WORD *max);   /* the application's, in the banked window */
 WORD ct_idle(void);             /* TRUE when a turn may change hands */
+WORD ct_quiet(void);            /* ...but for a button held in a window */
 void ev_mesag(WORD *mebuff);    /* evnt_mesag: wait for one */
 void ap_sendmsg(struct PROC *to, WORD type, WORD w3, WORD w4,
                 WORD w5, WORD w6, WORD w7);
