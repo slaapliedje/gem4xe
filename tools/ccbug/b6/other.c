@@ -17,3 +17,9 @@ WORD c5_take(WORD h, WORD f, WORD hi, WORD lo, WORD x, WORD y)
 /* C6: records the pointer it was handed */
 char *c6_got;
 void c6_put(char *p, char v) { c6_got = p; *p = v; }
+
+/* C4: what the callee was given for a, and for the address */
+int c4_a; int *c4_p;
+void c4_g(int a, int b, int c, int d, int *p) { c4_a = a; c4_p = p; }
+void c4_h(int a) { (void)a; }
+int c4_r(int a, int b, int c, int d, int *p) { c4_p = p; return a; }

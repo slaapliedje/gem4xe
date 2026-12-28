@@ -453,6 +453,7 @@ volatile WORD r_b12_neg;                                /* want -113 */
 volatile WORD r_b13_bug, r_b13_fix;                     /* want 48 */
 volatile WORD r_b14_bug, r_b14_fix;                     /* want 192 */
 volatile WORD r_b15_bug, r_b15_fix;                     /* want 164 */
+volatile WORD r_b31_bug, r_b31_fix;                     /* want 7007 */
 volatile WORD r_b16_fix;                                /* want 119 */
 volatile WORD r_b23_bug, r_b23_fix;                     /* want 0x1F5F */
 
@@ -582,6 +583,13 @@ static WORD b13_arrow_fix(WORD *pt, WORD count, WORD tip, WORD inc)
     (void)hty;
     return (WORD)(tx + bx - htx);
 }
+
+/* ---- B31: a 32-bit value multiplied by a constant, and used again ------- */
+/* The value stays in _Dp, _Mul32's left operand, across the call; _Mul32
+ * shifts it away.  In one expression it is kept in _Dp+8. */
+volatile long b31_in = 7;
+long b31_bug(long a) { long b = a * 1000; return a + b; }
+long b31_fix(long a) { return a + a * 1000; }
 
 /* ---- B15: p->a = p->b OP e is compiled as p->a OP= e ------------------ */
 
@@ -785,6 +793,9 @@ __task int main(void)
     /* the polls stop at line 19, so 119 */
     b16_vc = 0;
     r_b16_fix = b16_fix(0);
+
+    r_b31_bug = (WORD)b31_bug(b31_in);          /* 7 + 7000 */
+    r_b31_fix = (WORD)b31_fix(b31_in);
 
     r_b23_bug = b23_pair(b23_bug);              /* $1F and $5F: 0x1F5F */
     r_b23_fix = b23_pair(b23_fix);

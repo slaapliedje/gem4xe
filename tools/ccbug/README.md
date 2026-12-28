@@ -14,7 +14,8 @@ measured as wrong on 5.18.2 and right on 5.19 at -O0, -O1 and -O2 (B9's
 nine qscan shapes and B12's constant shifts in the simulator too; B5,
 B13, B14 and B15 went in 5.18.1/5.18.2).  **Still present in 5.19: B2,
 B6, B7, B11, B20, B22, B23, B26, B27**, and **B30**, new in 5.18.6 (an
-internal error; Calypsi #109).  B17 and B24 have no reproducer here.  A
+internal error; Calypsi #109).  **B31** is wrong on every version from
+5.18 to 5.19, at every `-O`.  B17 and B24 have no reproducer here.  A
 rule below for a fixed bug is marked *(5.19: fixed)*: new code need not
 follow it, and code already written to it is left as it is -- it is
 correct C.  What went with 5.18: qscan's B9 rule and `asr()`.  What
@@ -1545,3 +1546,26 @@ Every `-O` with the small data model; `--data-model=large` compiles.
 The shape the sources use instead: `uint8_t n = vc; vc = n + 1;`
 (src/a6_evt.c's programs-started count).  `b30_volatile_inc.c` is
 compiled on its own and `check-cc` reads the outcome.
+
+## B31 — a value multiplied by a constant is lost
+
+    long f(long a)
+    {
+        long b = a * 1000;
+        return a + b;               /* 7000 for 7, not 7007 */
+    }
+
+`a` stays in `_Dp`..`_Dp+3`, `_Mul32`'s left operand, and is read from
+there after the call; `_Mul32` shifts it as it works.  32-bit, a constant
+that is no power of two, 5.18 to 5.19, every `-O`.  Two variables are
+right, so are `/` and `%`, and so is `a + a * 1000` in one expression,
+which keeps `a` in `_Dp+8`: that is the shape to use.  Calypsi #103 is
+the same thing with `_Mod32` and `_Dp+4`.
+
+THIS IS WHAT BREAKS src/app/gemtime.c above -O0: `days = secs / 86400;
+rem = secs - days * 86400` loses days in gmtime_r, and every date is 1
+January 1970.  Our -O0 build of that file does not have the shape, by
+its own allocation and not by any rule, so its -O0 stays until upstream
+fixes this and the host test agrees.  A scan of the build's assembly
+(2026-12-27, 184 calls of the 32-bit routines, each read only as far as
+the next call or jump) found no other case; that is not proof of none.

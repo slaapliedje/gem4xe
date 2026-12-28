@@ -53,6 +53,8 @@ RESULTS = {
     "r_b14_fix": (192, "fix", "B14 indexed from the base instead"),
     "r_b15_bug": (164, "bug", "B15 p->a = p->b + k, spilled pointer"),
     "r_b15_fix": (164, "fix", "B15 the member through a scalar"),
+    "r_b31_bug": (7007, "bug", "B31 b = a * 1000 (32-bit), a used after"),
+    "r_b31_fix": (7007, "fix", "B31 the multiply inside the expression"),
     "r_b16_fix": (119, "fix", "B16 the byte read into a word, compared"),
     "r_b23_bug": (0x1F5F, "bug", "B23 else-if on a second bit of a byte"),
     "r_b23_fix": (0x1F5F, "fix", "B23 the row taken as a number"),

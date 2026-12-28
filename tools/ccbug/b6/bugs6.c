@@ -26,6 +26,12 @@ uint32_t c3_fix(uint16_t a, uint16_t b) { return (uint32_t)a * (uint32_t)b; }
 extern uint32_t c4_want;
 int c4_bug(uint32_t tree, WORD obj, WORD new_state);       /* in fwd.c: inlined here it is C9 */
 
+extern int c4_a; extern int *c4_p;
+int c4_lost_bug(int a); int c4_lost_fix(int a);
+int c4_half_bug(int a); int c4_half_fix(int a);
+/* an address given out as one byte twice */
+#define C4_HALVES() ((unsigned)((unsigned)c4_p >> 8) == ((unsigned)c4_p & 0xFF))
+
 /* C5: a uint32 parameter forwarded as its high and low words */
 extern uint32_t c5_got;
 WORD c5_take(WORD h, WORD f, WORD hi, WORD lo, WORD x, WORD y);
@@ -89,6 +95,14 @@ int main(void)
     SHOW("C3 also: both operands uint32_t      ", 360, c3_fix(v9, v40));
     c4_want = 0x00025A40UL;
     SHOW("C4 own params forwarded beside &locals", 1, c4_bug(0x00025A40UL, 7, 1));
+    c4_lost_bug(7);
+    SHOW("C4 g(a, 1, 2, 3, &n); h(a): g's a    ", 7, c4_a);
+    c4_lost_fix(7);
+    SHOW("C4 fix: &n in a pointer first        ", 7, c4_a);
+    c4_half_bug(7);
+    SHOW("C4 n = 0, r = g(.., &r): &r's halves alike", 0, C4_HALVES());
+    c4_half_fix(7);
+    SHOW("C4 fix: &r in a pointer first        ", 0, C4_HALVES());
     c5_bug(1, 2, vs);
     SHOW("C5 uint32 forwarded as hi, lo words  ", 0x12345678UL, c5_got);
     c5_fix(1, 2, vs);
