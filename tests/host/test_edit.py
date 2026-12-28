@@ -39,7 +39,7 @@ def check(ok, what):
     return ok
 
 
-def run(data, keys, cap=CAP):
+def run(data, keys, cap=CAP, undo=40000):
     with tempfile.TemporaryDirectory(prefix="edit-") as d:
         src, out = os.path.join(d, "in"), os.path.join(d, "out")
         open(src, "wb").write(data)
@@ -47,7 +47,7 @@ def run(data, keys, cap=CAP):
         # would arrive as two bytes
         r = subprocess.run([HOST, src, out, str(cap)]
                            + [k.encode("latin-1") for k in keys],
-                           capture_output=True)
+                           capture_output=True, env={**os.environ, "ED_UNDO": str(undo)})
         if r.returncode:
             return None, r.stdout.decode("latin-1").strip()
         st = r.stdout.decode().split()
@@ -87,6 +87,9 @@ class Model:
         self.cur = 0
         self.goal = 0
         self.clip = (ATARI, b"")
+        self.past, self.future = [], []     # (text before, after, where)
+        self.mark = 0                       # how many steps when last saved
+        self.dirty = 0
 
     def eol_at(self, p):
         e = self.eol
@@ -152,6 +155,49 @@ class Model:
         return None
 
     def key(self, k):
+        """One key, and what undo must make of it: a step holds the whole
+        text before and after, which edundo.c's journal does not."""
+        if k in ("U", "R"):
+            a, b = (self.past, self.future) if k == "U" else (self.future, self.past)
+            if a:
+                st = a.pop()
+                b.append(st)
+                before, after, i, curs = st
+                was, now = (after, before) if k == "U" else (before, after)
+                self.t = bytearray(now)
+                # after the bytes put back, or where those taken out were
+                self.cur = i + max(0, len(now) - len(was))
+                if curs:
+                    self.cur = curs[k == "R"]
+                self.dirty = int(self.mark is None or len(self.past) != self.mark)
+            self.goal = self.col(self.bol(self.cur), self.cur)
+            return
+        if k == "S":
+            self.mark = len(self.past)
+            self.dirty = 0
+            return
+        before, p0 = bytes(self.t), self.cur
+        curs = None
+        if k.startswith("a:"):
+            old, new = (x.encode("latin-1") for x in k[2:].split("/"))
+            q = before.find(old)
+            if q >= 0:
+                self.t = bytearray(before.replace(old, new))
+                self.cur = len(before[:before.rfind(old)].replace(old, new)) + len(new)
+                # rfind can land inside a run bytes.replace split otherwise
+                assert len(set(old)) == len(old)
+                curs = (q + len(old), self.cur)
+            self.goal = self.col(self.bol(self.cur), self.cur)
+        else:
+            self.edit(k)
+        if curs or bytes(self.t) != before:
+            if self.mark is not None and self.mark > len(self.past):
+                self.mark = None
+            self.past.append((before, bytes(self.t), min(p0, self.cur), curs))
+            self.future = []
+            self.dirty = 1
+
+    def edit(self, k):
         keep = False
         p = self.cur
         if k.startswith("t:"):
@@ -284,6 +330,14 @@ HAND = [
      b"X\x9b", ["p:1:A\r\nB\rC\r\n"], b"A\x9bB\rC\x9bX\x9b", 4),
     ("Atari lines pasted into an ST file end in CR LF",
      b"X\r\n", ["r", "p:0:A\x9bB\x9b"], b"XA\r\nB\r\n\r\n", 4),
+    ("undo takes back what was typed, then the delete before it",
+     b"ABC\x9b", ["x", t(b"xyz"), "U", "U"], b"ABC\x9b", 2),
+    ("redo does them again, and a new change ends redoing",
+     b"ABC\x9b", ["x", t(b"xyz"), "U", "U", "R", t(b"!"), "R"], b"!BC\x9b", 2),
+    ("Replace all is one step",
+     b"a-a-a\x9b", ["a:a/xyz", "U", t(b"!")], b"a!-a-a\x9b", 2),
+    ("a CR LF taken out comes back whole",
+     b"A\r\nB", ["e", "x", "U"], b"A\r\nB", 2),
 ]
 
 
@@ -340,10 +394,73 @@ KEYS = ["l", "r", "u", "d", "h", "e", "b", "x", "n"]
 ALPHABET = [b"a", b"\r", b"\n", b"\x9b", b"\t", b"\xc1", b"\x7f"]
 
 
+UNDO = [
+    # (what, file, keys, the bytes, changed since saved)
+    ("typing on is one step", b"X", [t(b"a"), "T:b", "T:c", "U"], b"X", 0),
+    ("...but not across a save", b"X", [t(b"a"), "S", "T:b", "U"], b"aX", 0),
+    ("undo past a save: the text is not the file's", b"X", [t(b"a"), "S", "U"], b"X", 1),
+    ("...redo, and it is", b"X", [t(b"a"), "S", "U", "R"], b"aX", 0),
+    ("...another change as long in its place, and it is not",
+     b"X", [t(b"a"), "S", "U", t(b"b"), "U", "R"], b"bX", 1),
+    ("two places in one step", b"abc", ["r", "r", "w", "U"], b"abc", 0),
+    ("...and done again", b"abc", ["r", "r", "w", "U", "R"], b"<ab>c", 1),
+]
+
+
+def undo_hand():
+    for what, data, keys, want, dirty in UNDO:
+        got, info = run(data, keys)
+        check(got == want and info["dirty"] == dirty,
+              f"{what}: {got!r}, changed {info['dirty']}; wanted {want!r}, {dirty}")
+    # a small journal that has dropped steps still knows the saved text
+    keys = [t(b"abcdef")] * 12
+    for n, dirty in ((0, 0), (1, 1)):
+        got, info = run(b"X", keys + ["S", t(b"z"), "U"] + ["U"] * n, undo=100)
+        check(info["dirty"] == dirty, f"saved, with old steps dropped: {n} back, "
+              f"changed {info['dirty']}, wanted {dirty}")
+
+
+def undo_small():
+    """A journal too small for it all.  How far back it goes is its own
+    affair; but every undo must land on a text that was, in order, and
+    redo must come back up the same way to the last one."""
+    rnd = random.Random(26)
+    most = 0
+    for run_no in range(40):
+        data = b"ONEe\neTWOe\n"
+        m, keys = Model(data), []
+        for _ in range(60):
+            keys.append(rnd.choice(["n", "b", "x", "l", "r", "u", "d", "z:9", "v", "c:20",
+                                    "a:e/EE", "a:e/EE", "t:" + "abcdefgh"[:rnd.randrange(1, 9)], "p:2:some\nlines\n"]))
+            m.key(keys[-1])
+        steps = [bytes(data)] + [st[1] for st in m.past]
+        cap, at = rnd.choice((60, 100, 300)), len(steps) - 1
+        for n in range(1, len(steps) + 2):
+            got, _ = run(data, keys + ["U"] * n, undo=cap)
+            if at and got == steps[at - 1]:
+                at -= 1
+            elif not check(got == steps[at], f"small journal {run_no} ({cap}): undo {n} "
+                           f"gave {got!r}, not a text there was"):
+                return
+            else:
+                break
+        most = max(most, len(steps) - 1 - at)
+        got, info = run(data, keys + ["U"] * 99 + ["R"] * 99, undo=cap)
+        check(got == steps[-1], f"small journal {run_no} ({cap}): redone to the end: {got!r}")
+    check(most >= 5, f"a small journal still takes back several steps ({most})")
+    # a step bigger than the journal: not undone, and nothing before it
+    got, _ = run(b"X", [t(b"ab"), t(b"c" * 200), "U"], undo=100)
+    check(got == b"ab" + b"c" * 200 + b"X", f"a step that did not fit is left alone: {got[:20]!r}")
+    got, _ = run(b"X", [t(b"c" * 200), t(b"d"), "U", "U"], undo=100)
+    check(got == b"c" * 200 + b"X", f"...and one after it is undone: {got[-20:]!r}")
+
+
 def block_key(rnd):
     """Find, go to line, cut, copy or paste.  Copies are cut to 40 bytes
     and few enough to paste that a run stays inside CAP."""
-    k = rnd.randrange(6)
+    k = rnd.randrange(7)
+    if k == 6:
+        return "a:" + rnd.choice(["a", "B", "aB"]) + "/" + rnd.choice(["", "x", "aa", "xyz"])
     if k == 0:
         return rnd.choice("fF") + ":" + "".join(
             rnd.choice("aA\xc1\t\x7f") for _ in range(rnd.randrange(1, 4)))
@@ -375,9 +492,11 @@ def at_random():
             keys = []
             for _ in range(rnd.randrange(1, 60)):
                 r = rnd.random()
-                if r < 0.2:
+                if r < 0.15:
+                    keys.append(rnd.choice("UUURRS"))
+                elif r < 0.3:
                     keys.append(block_key(rnd))
-                elif r < 0.45:
+                elif r < 0.5:
                     keys.append("t:" + rnd.choice(ALPHABET).decode("latin-1"))
                 else:
                     keys.append(rnd.choice(KEYS))
@@ -392,6 +511,8 @@ def at_random():
             check(info["cur"] == m.cur, f"random run {runs}: cursor "
                   f"{info['cur']}, the model's {m.cur}, keys {keys}")
             line = m.t[:m.cur]
+            check(info["dirty"] == m.dirty, f"random run {runs}: changed since "
+                  f"saved: {info['dirty']}, the model's {m.dirty}, keys {keys}")
             check(info["line"] == Model.lines_in(line, m.eol), f"random run "
                   f"{runs}: on line {info['line']}, keys {keys}")
             check(info["lines"] == m.lines(), f"random run {runs}: "
@@ -403,6 +524,8 @@ def main():
     print(f"edit-host: EDIT's text engine ({os.path.basename(HOST)})")
     by_hand()
     untouched()
+    undo_hand()
+    undo_small()
     n = at_random()
     print(f"edit-host: {'FAIL' if problems else 'PASS'} -- {len(HAND)} cases by "
           f"hand, untouched files, {n} random runs; {len(problems)} problem(s)")

@@ -38,7 +38,9 @@ MENU = [
                            keyed("Save", "S", FILE_W),
                            "  Save as...".ljust(FILE_W), "-",
                            keyed("Quit", "Q", FILE_W)]),
-    (" Edit ", 14, EDIT_W, [keyed("Cut", "X", EDIT_W),
+    (" Edit ", 14, EDIT_W, [keyed("Undo", "Z", EDIT_W),
+                            keyed("Redo", "Y", EDIT_W), "-",
+                            keyed("Cut", "X", EDIT_W),
                             keyed("Copy", "C", EDIT_W),
                             keyed("Paste", "V", EDIT_W), "-",
                             keyed("Select", "B", EDIT_W),
@@ -57,11 +59,12 @@ THEDROPS = 7
 DESKBOX, ABOUITEM = 8, 9                    # 10 separator, 11..16 accessories
 FILEBOX, NEWITEM, OPENITEM, SAVEITEM, SVASITEM = 17, 18, 19, 20, 21
 QUITITEM = 23                               # 22 separator
-EDITBOX, CUTITEM, COPYITEM, PASTITEM = 24, 25, 26, 27
-MARKITEM, ALLITEM = 29, 30                  # 28 separator
-FINDBOX, FINDITEM, NEXTITEM, REPLITEM = 31, 32, 33, 34
-LINEITEM = 36                               # 35 separator
-NOBS_MENU = 37
+EDITBOX, UNDOITEM, REDOITEM = 24, 25, 26    # 27 separator
+CUTITEM, COPYITEM, PASTITEM = 28, 29, 30    # 31 separator
+MARKITEM, ALLITEM = 32, 33
+FINDBOX, FINDITEM, NEXTITEM, REPLITEM = 34, 35, 36, 37
+LINEITEM = 39                               # 38 separator
+NOBS_MENU = 40
 
 
 def menu_tree(r):
@@ -96,7 +99,8 @@ def menu_tree(r):
     assert len(objs) == NOBS_MENU, (len(objs), NOBS_MENU)
     assert objs[ABOUITEM][6].s.startswith("  About")
     for at, text in ((NEWITEM, "New"), (OPENITEM, "Open"), (SAVEITEM, "Save"),
-                     (SVASITEM, "Save as"), (QUITITEM, "Quit"), (CUTITEM, "Cut"),
+                     (SVASITEM, "Save as"), (QUITITEM, "Quit"), (UNDOITEM, "Undo"),
+                     (REDOITEM, "Redo"), (CUTITEM, "Cut"),
                      (COPYITEM, "Copy"), (PASTITEM, "Paste"), (MARKITEM, "Select"),
                      (ALLITEM, "Select all"), (FINDITEM, "Find,"), (NEXTITEM, "Find next"),
                      (REPLITEM, "Replace"), (LINEITEM, "Go to")):
@@ -228,8 +232,8 @@ def build():
 
 
 NAMES = """ADMENU ADABOUT ADFIND ADLINE DESKMENU FILEMENU EDITMENU FINDMENU
-ABOUITEM NEWITEM OPENITEM SAVEITEM SVASITEM QUITITEM CUTITEM COPYITEM PASTITEM
-MARKITEM ALLITEM FINDITEM NEXTITEM REPLITEM LINEITEM ABOK
+ABOUITEM NEWITEM OPENITEM SAVEITEM SVASITEM QUITITEM UNDOITEM REDOITEM CUTITEM
+COPYITEM PASTITEM MARKITEM ALLITEM FINDITEM NEXTITEM REPLITEM LINEITEM ABOK
 FNWANT FNWITH FNCASE FNGO FNALL FNCANCEL LNNUM LNGO LNCANCEL""".split()
 INDICES = [*[(name, globals()[name]) for name in NAMES],
            *[(name, i) for i, (name, _) in enumerate(STRINGS)]]

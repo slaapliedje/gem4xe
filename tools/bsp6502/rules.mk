@@ -663,7 +663,7 @@ $(eval $(call app6,mines,mines:src/apps/mines.c:1 minefld:src/apps/minefld.c:2 g
 $(eval $(call app6,g4bench,g4bench:src/apps/g4bench.c:1 gemlib:src/app/gemlib.c:2,2,))
 $(eval $(call app6,diskutil,diskutil:src/apps/diskutil.c:1 diskops:src/apps/diskops.c:1 mkfs:src/apps/mkfs.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/diskops.h src/apps/mkfs.h build/diskrsc.h))
 $(eval $(call app6,dup,dup:src/apps/dup.c:1 diskops:src/apps/diskops.c:2 mkfs:src/apps/mkfs.c:3 gemlib:src/app/gemlib.c:3,3,src/apps/diskops.h src/apps/mkfs.h build/duprsc.h))
-$(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2 edops:src/apps/edops.c:3,3,src/apps/edbuf.h src/apps/edit.h build/editrsc.h))
+$(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2 edops:src/apps/edops.c:3 edundo:src/apps/edundo.c:2,3,src/apps/edbuf.h src/apps/edit.h build/editrsc.h))
 $(eval $(call app6,gemarc,gemarc:src/apps/gemarc.c:1 arcfile:src/apps/arcfile.c:2 arccodec:src/apps/arccodec.c:2 gemlib:src/app/gemlib.c:3,3,src/apps/arccodec.h src/apps/arcfile.h build/gemarcrsc.h))
 
 # their gate (tests/emu/apps6.py): the system and the programs' resources

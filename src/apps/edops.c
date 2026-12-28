@@ -11,6 +11,7 @@
 #include "edit.h"
 #include "editrsc.h"
 
+static EDUNDO undo;                 /* the text's journal: edundo.c */
 EDBUF clip;                         /* cap 0: nothing copied yet */
 static uint8_t want[FIND_W + 1];    /* what Find looks for ... */
 static uint8_t with[FIND_W + 1];    /* ... and what replaces it */
@@ -27,6 +28,27 @@ static void reset_view(void)
     cur = goal = curline = top = topline = left = 0;
     mark = ED_NONE;
     marking = FALSE;
+    typing = FALSE;
+}
+
+/* The journal of the text just loaded.  Its block is taken once, as long
+ * as the text's so that any cut can be undone, or shorter where memory
+ * is; with none at all, EDIT works and has no undo. */
+static void undo_start(void)
+{
+    LONG m;
+    uint16_t n = ED_CAP;
+
+    while (!undo.cap && n >= 2048) {
+        m = Malloc((LONG)(uint32_t)n);
+        if (m > 0) {
+            undo.b = (ed_ptr)(uint32_t)m;
+            undo.cap = n;
+        }
+        n >>= 1;
+    }
+    if (undo.cap)
+        ed_undo_init(&ed, &undo, undo.b, undo.cap);
 }
 
 /* Read `p` into the buffer; FALSE (and an alert) if it is not taken.  A
@@ -41,6 +63,7 @@ WORD load(const char *p)
     h = Fopen(path, 0);
     if (h == EFILNF) {
         ed_loaded(&ed, 0);
+        undo_start();
         return TRUE;
     }
     if (h < 0) {
@@ -65,6 +88,7 @@ WORD load(const char *p)
         return FALSE;
     }
     ed_loaded(&ed, (uint16_t)n);
+    undo_start();
     return TRUE;
 }
 
@@ -121,7 +145,7 @@ static WORD save(void)
         Fdelete(temp);
     }
     graf_mouse(ARROW, 0);
-    ed.dirty = 0;
+    ed_saved(&ed);
     set_title();
     return TRUE;
 }
@@ -216,7 +240,8 @@ void do_open(void)
 
     if (!let_go() || !fsel_ask(p, ST_TOPEN))
         return;
-    load(p);
+    if (!load(p))
+        undo_start();                   /* an empty, untitled text */
     opened();
 }
 
@@ -227,6 +252,7 @@ void do_new(void)
     path[0] = 0;
     ed_init(&ed, ed.b, ED_CAP);
     ed_loaded(&ed, 0);
+    undo_start();
     reset_view();
     opened();
 }
@@ -237,6 +263,8 @@ void do_new(void)
  * drawn after it. */
 void op_begin(void)
 {
+    typing = FALSE;
+    ed_step(&ed);                       /* what it changes is one ^Z */
     op_row = cur_row();
     op_lines = ed.lines;
 }
@@ -347,6 +375,34 @@ void do_paste(void)
         op_end_all();
     else
         op_end();
+}
+
+/* ^Z and ^Y.  More than one change, or one above the view, and the whole
+ * window is drawn: which rows they were in is not kept. */
+void do_undo(WORD redo)
+{
+    static EDDONE done;
+    uint16_t n;
+
+    op_begin();
+    busy(1);
+    n = ed_undo(&ed, redo, &done);
+    if (n) {
+        mark = ED_NONE;
+        marking = FALSE;
+        cur = done.cur;
+        curline = ed_line_of(&ed, cur);
+    }
+    busy(0);
+    if (!n)
+        return;
+    if (done.low < top) {
+        op_end_all();
+    } else {
+        op_end();
+        if (n > 1)
+            redraw_all();
+    }
 }
 
 /* ^B: a selection begun here for the arrows to stretch, or let go. */
@@ -534,16 +590,12 @@ void do_replace(void)
 
 void do_line(void)
 {
-    static WORD begun;
     static uint8_t num[FIND_W + 1];
     GEMTREE t;
     uint32_t v = 0;
     uint16_t i;
 
-    if (!begun) {
-        clear_field(ADLINE, LNNUM);
-        begun = TRUE;
-    }
+    clear_field(ADLINE, LNNUM);         /* not the last one, to type after */
     if (dialog(ADLINE, LNNUM, &t) != LNGO || !get_field(t, LNNUM, num))
         return;
     for (i = 0; num[i] >= '0' && num[i] <= '9'; i++)

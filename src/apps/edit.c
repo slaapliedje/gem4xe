@@ -52,6 +52,7 @@ EDBUF ed;
 uint16_t cur;                       /* the cursor */
 uint16_t mark = ED_NONE;            /* the selection's other end */
 WORD marking;                       /* ^B: the arrows stretch it */
+WORD typing;                        /* the last key was typed, too */
 static uint16_t drawn = ED_NONE;    /* the mark the window shows */
 uint16_t goal;               /* the column up and
                                      * down aim for */
@@ -614,6 +615,9 @@ void touched(WORD row, uint16_t lines)
 /* A character typed; what is selected gives way to it. */
 static void typed(uint8_t c)
 {
+    if (!typing)                        /* a run of typing is one ^Z */
+        ed_step(&ed);
+    typing = TRUE;
     sel_delete();
     if (!ed_insert(&ed, cur, &c, 1)) {
         alert(ST_FULL, 0);
@@ -656,8 +660,13 @@ static WORD do_key(WORD ks, WORD kr)
      * it go. */
     switch ((UWORD)kr) {
     case KEY_UP: case KEY_DOWN: case KEY_LEFT: case KEY_RIGHT:
+        typing = FALSE;
         if (!marking)
             mark = ED_NONE;
+        break;
+    case KEY_RET: case KEY_BS: case KEY_DEL:
+        typing = FALSE;
+        ed_step(&ed);
         break;
     default:
         break;
@@ -726,6 +735,8 @@ static WORD do_key(WORD ks, WORD kr)
         if ((ks & K_CTRL) && c >= 1 && c <= 26) {
             switch (c + 'A' - 1) {
             case 'N': return do_menu(0, NEWITEM);
+            case 'Z': return do_menu(0, UNDOITEM);
+            case 'Y': return do_menu(0, REDOITEM);
             case 'X': return do_menu(0, CUTITEM);
             case 'C': return do_menu(0, COPYITEM);
             case 'V': return do_menu(0, PASTITEM);
@@ -785,7 +796,7 @@ static void click(WORD mx, WORD my, WORD ks)
     was = cur;
     if (!point_to(mx, my))
         return;
-    marking = FALSE;
+    marking = typing = FALSE;
     if (!(ks & (K_LSHIFT | K_RSHIFT)))
         mark = ED_NONE;
     else if (mark == ED_NONE)
@@ -834,6 +845,8 @@ static WORD do_menu(WORD title_obj, WORD item)
     case NEWITEM:  do_new(); break;
     case SAVEITEM: do_save(); break;
     case SVASITEM: do_saveas(); break;
+    case UNDOITEM: do_undo(FALSE); break;
+    case REDOITEM: do_undo(TRUE); break;
     case CUTITEM:  if (sel_copy()) { op_begin(); sel_delete(); op_end(); } break;
     case COPYITEM: sel_copy(); break;
     case PASTITEM: do_paste(); break;

@@ -530,6 +530,23 @@ def edit_commands(m):
     m.b.key("RETURN")
     m.until(lambda: m.word("curline") == 1, "^L 2 goes to line 2", limit=3000)
     at("...and its start", 6, 1)
+    # undo: typing in one, Replace all in one, and back again
+    n = len(edit_text(m))
+    for c in "ab":
+        c0 = m.word("cur")
+        m.press(c.upper(), lambda: m.word("cur") != c0)
+    check(len(edit_text(m)) == n + 2, "two letters typed")
+    m.press("Z", lambda: len(edit_text(m)) == n, ctrl=True)
+    at("^Z takes both back", 6, 1)
+    m.press("Z", lambda: len(edit_text(m)) == n + 2, ctrl=True)
+    at("^Z again: Replace all undone, both WORLDs back", 21, 2)
+    m.shot("undone")
+    m.press("Y", lambda: len(edit_text(m)) == n, ctrl=True)
+    at("^Y does it again", 30, 3)
+    m.press("L", lambda: m.settle(), ctrl=True)
+    fields("2")
+    m.b.key("RETURN")
+    m.until(lambda: m.word("curline") == 1, "back to line 2", limit=3000)
     # a drag across two rows, from the cursor's cell to the row below
     wx, wy = m.word("wx"), m.word("wy")
     m.move((wx + 4 + 8 + 3, wy + 3))

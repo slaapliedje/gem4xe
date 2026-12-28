@@ -62,7 +62,24 @@ typedef struct {
     uint16_t lines;                 /* line ends in the text, plus one */
     uint8_t  eol;                   /* ED_ATARI ... ED_CR */
     uint8_t  dirty;                 /* changed since loaded or saved */
+    struct EDUNDO *u;               /* its journal (edundo.c), or 0 */
 } EDBUF;
+
+typedef struct EDUNDO {
+    ed_ptr b;                       /* the journal's block */
+    uint16_t cap;                   /* its bytes; never across a bank */
+    uint16_t at, end;               /* undo goes back from at, redo on to end */
+    uint16_t step;                  /* where the step being made begins */
+    uint16_t saved;                 /* `at` when the file was as the text is */
+    uint8_t  fresh;                 /* the next change begins a step */
+    uint8_t  off;                   /* this step did not fit: not kept */
+    uint8_t  busy;                  /* undoing: that is not a change */
+} EDUNDO;
+
+typedef struct {
+    uint16_t cur;                   /* where the last change ended */
+    uint16_t low;                   /* the first byte any of them touched */
+} EDDONE;
 
 void     ed_init(EDBUF *e, ed_ptr buf, uint16_t cap);
 /* n bytes are at b[0]: find the line end and count the lines.  Bytes
@@ -125,5 +142,17 @@ uint16_t ed_find(const EDBUF *e, uint16_t from, const uint8_t *s, uint16_t n,
  * not fit, and nothing has changed.  Two different buffers. */
 int      ed_paste(EDBUF *e, uint16_t p, const EDBUF *from, uint16_t a,
                   uint16_t n, uint16_t *end);
+
+/* Undo (edundo.c).  ed_undo_init after the text is loaded (ed_init drops
+ * the journal); ed_step before each thing a person would undo at once;
+ * ed_saved when the text has been written.  ed_undo takes back the last
+ * step, or with `redo` does the next one again: how many changes that
+ * was, 0 for none, and `dirty` is 0 when that is the text last saved.
+ * ed_log is ed_insert's and ed_delete's. */
+void     ed_undo_init(EDBUF *e, EDUNDO *u, ed_ptr b, uint16_t cap);
+void     ed_step(EDBUF *e);
+void     ed_saved(EDBUF *e);
+uint16_t ed_undo(EDBUF *e, int redo, EDDONE *d);
+void     ed_log(EDBUF *e, uint16_t p, const uint8_t *s, uint16_t n);
 
 #endif

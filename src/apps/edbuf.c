@@ -83,6 +83,7 @@ void ed_init(EDBUF *e, ed_ptr buf, uint16_t cap)
     e->lines = 1;
     e->eol = ED_ATARI;
     e->dirty = 0;
+    e->u = 0;
 }
 
 uint16_t ed_len(const EDBUF *e)
@@ -321,6 +322,7 @@ int ed_insert(EDBUF *e, uint16_t p, const uint8_t *s, uint16_t n)
 
     if (n > ed_room(e))
         return 0;
+    ed_log(e, p, s, n);
     before = count(e, lo, hi_of(e, p));
     gap_to(e, p);
     for (i = 0; i < n; i++)
@@ -355,6 +357,7 @@ void ed_delete(EDBUF *e, uint16_t p, uint16_t n)
         return;
     if (n > (uint16_t)(len - p))
         n = (uint16_t)(len - p);
+    ed_log(e, p, 0, n);
     before = count(e, lo, hi_of(e, (uint16_t)(p + n)));
     gap_to(e, p);
     ge = e->ge;
@@ -393,8 +396,13 @@ uint16_t ed_lines_in(const EDBUF *e, uint16_t a, uint16_t z)
     return count(e, a, z);
 }
 
+/* Counted from whichever end of the text is nearer. */
 uint16_t ed_line_of(const EDBUF *e, uint16_t p)
 {
+    uint16_t len = ed_len(e);
+
+    if (p > (len >> 1))
+        return (uint16_t)(e->lines - 1 - count(e, p, len));
     return count(e, 0, p);
 }
 

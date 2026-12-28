@@ -12,6 +12,7 @@
 extern EDBUF ed;
 extern uint16_t cur, goal, curline; /* the cursor, its column, its line */
 extern uint16_t mark;               /* the selection's other end, or ED_NONE */
+extern WORD typing;                 /* keys typed on in one undo step */
 extern WORD marking;                /* the arrows stretch it */
 extern uint16_t top, topline, left; /* the view */
 extern char path[PATHLEN];          /* the file's, "" for an untitled one */
@@ -45,6 +46,7 @@ void op_end(void);
 WORD sel_delete(void);
 WORD sel_copy(void);
 void do_paste(void);
+void do_undo(WORD redo);
 void do_mark(void);
 void do_all(void);
 WORD dialog(WORD which, WORD first, GEMTREE *tree);

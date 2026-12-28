@@ -270,8 +270,8 @@ WHAT_IT_IS = {
                 "a README: Show a document from the desktop and press "
                 "Return.  Atari files keep their $9B line ends and are "
                 "drawn in the Atari's own characters; ST and PC files "
-                "keep theirs.  Cut, copy and paste, find and "
-                "replace, go to line.  Up to 32 KB",
+                "keep theirs.  Cut, copy and paste, undo, find "
+                "and replace, go to line.  Up to 32 KB",
     "EDIT.RSC": "its menus, alerts and words",
     "DISKUTIL.PRG": "formats a floppy -- single, enhanced, double or "
                     "double-sided density, as a G4DOS and SpartaDOS X disk "

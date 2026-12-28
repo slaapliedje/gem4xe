@@ -916,17 +916,17 @@ build/edit.rsc build/editrsc.h: tools/editrsc.py tools/rsc.py tools/aesref.py VE
 	@mkdir -p build
 	python3 tools/editrsc.py build/edit.rsc build/editrsc.h
 
-build/ed_host: src/apps/edbuf.c src/apps/edbuf.h tests/host/ed_host.c
+build/ed_host: src/apps/edbuf.c src/apps/edundo.c src/apps/edbuf.h tests/host/ed_host.c
 	@mkdir -p build
-	gcc -O1 -Wall -Wextra -I src/apps -o $@ src/apps/edbuf.c tests/host/ed_host.c
+	gcc -O1 -Wall -Wextra -I src/apps -o $@ src/apps/edbuf.c src/apps/edundo.c tests/host/ed_host.c
 
 # the same, the 6502's way: the buffer far, read a page at a time
-build/ed_host6: src/apps/edbuf.c src/apps/edbuf.h tests/host/ed_host.c
+build/ed_host6: src/apps/edbuf.c src/apps/edundo.c src/apps/edbuf.h tests/host/ed_host.c
 	@mkdir -p build
-	gcc -O1 -Wall -Wextra -D__CALYPSI_TARGET_6502__ -I src/apps -o $@ src/apps/edbuf.c tests/host/ed_host.c
+	gcc -O1 -Wall -Wextra -D__CALYPSI_TARGET_6502__ -I src/apps -o $@ src/apps/edbuf.c src/apps/edundo.c tests/host/ed_host.c
 
-build/appsld/edbuf.o build/appsld/edit.o build/appsld/edops.o: src/apps/edbuf.h src/apps/edit.h
-EDIT_OBJS = $(G4A_LIB_LD) build/appsld/edit.o build/appsld/edops.o build/appsld/edbuf.o
+build/appsld/edbuf.o build/appsld/edit.o build/appsld/edops.o build/appsld/edundo.o: src/apps/edbuf.h src/apps/edit.h
+EDIT_OBJS = $(G4A_LIB_LD) build/appsld/edit.o build/appsld/edops.o build/appsld/edbuf.o build/appsld/edundo.o
 $(eval $(call g4a,edit,$(EDIT_OBJS),2560,256,2048,,,$(LIB_LD)))
 
 # DISKUTIL (src/apps/diskutil.c, docs/disk-plan.md step 3): a disk

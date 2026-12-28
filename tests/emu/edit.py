@@ -249,6 +249,12 @@ def main():
             p = wait_for("Not found", "CRLF.TXT-replaced")
             check(p is not None, "^R replaces it, and says there are no more")
             key("RETURN", wait=100)
+            key("Z", ctrl=True, wait=100)
+            p = shot("CRLF.TXT-undone")
+            check(find_text(p, "ZSECOND") is not None, f"^Z puts SECOND back ({p})")
+            key("Y", ctrl=True, wait=100)
+            p = shot("CRLF.TXT-redone")
+            check(find_text(p, "Zthird") is not None, f"^Y replaces it again ({p})")
             key("S", ctrl=True, wait=300)
             back()
 

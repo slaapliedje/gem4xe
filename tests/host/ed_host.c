@@ -15,7 +15,13 @@
  *           the cursor stays when there is none
  *   L:N     the start of line N (from 0)     z:N delete N bytes
  *   c:N     copy N bytes to the clipboard    v   paste it, cursor after it
+ *   a:OLD/NEW  every OLD replaced, one undo step; the cursor after the last
+ *   T:TEXT  type on, in the undo step there is
+ *   w       > at the cursor and < at the start, one undo step
+ *   U R     undo, redo                       S   the text has been saved
  *   p:K:TEXT paste TEXT, a clipboard whose line ends are of kind K
+ *
+ * Each KEY is an undo step of its own.  ED_UNDO is the journal's size.
  *
  * Built with -D__CALYPSI_TARGET_6502__ (build/ed_host6) it runs the 6502's
  * way through edbuf.c: the buffer a far address, here in a simulated far
@@ -32,13 +38,16 @@
 #define FAR_BASE 0x10037UL              /* bank 1, not page-aligned */
 #define CLIP_BASE 0x20013UL             /* the clipboard, bank 2 */
 #define CLIP_CAP  8000U
-static uint8_t far_mem[0x20000];
+#define UNDO_BASE 0x30007UL             /* the undo journal, bank 3 */
+static uint32_t undo_cap;
+static uint8_t far_mem[0x30000];
 static uint32_t far_cap;
 
 static uint8_t *far_at(uint32_t a, unsigned n)
 {
     if ((a < FAR_BASE || a + n > FAR_BASE + far_cap)
-        && (a < CLIP_BASE || a + n > CLIP_BASE + CLIP_CAP)) {
+        && (a < CLIP_BASE || a + n > CLIP_BASE + CLIP_CAP)
+        && (a < UNDO_BASE || a + n > UNDO_BASE + undo_cap)) {
         fprintf(stderr, "far access $%lX+%u outside the buffer\n", (unsigned long)a, n);
         exit(4);
     }
@@ -55,6 +64,9 @@ void fa_put(uint32_t d, const void *s, unsigned short n) { memcpy(far_at(d, n), 
 int main(int argc, char **argv)
 {
     EDBUF e, clip;
+    EDUNDO undo;
+    EDDONE done;
+    uint16_t ucap = (uint16_t)atoi(getenv("ED_UNDO") ? getenv("ED_UNDO") : "40000");
     uint8_t *buf, *cbuf;
     uint16_t cap, cur = 0, goal = 0, n1, n2;
     ed_ptr p2;
@@ -89,12 +101,26 @@ int main(int argc, char **argv)
     }
     fclose(f);
     ed_loaded(&e, (uint16_t)n);
+#ifdef __CALYPSI_TARGET_6502__
+    undo_cap = ucap;
+    ed_undo_init(&e, &undo, UNDO_BASE, ucap);
+#else
+    ed_undo_init(&e, &undo, malloc(ucap), ucap);
+#endif
     for (i = 4; i < argc; i++) {
         const char *k = argv[i];
         int keep_goal = 0;
 
+        if (k[0] != 'T' && k[0] != 'S')
+            ed_step(&e);
         switch (k[0]) {
-        case 't': {
+        case 'w':
+            ed_insert(&e, cur, (const uint8_t *)">", 1);
+            ed_insert(&e, 0, (const uint8_t *)"<", 1);
+            cur = (uint16_t)(cur + 2);
+            break;
+        case 't':
+        case 'T': {
             size_t j;
             for (j = 2; k[j]; j++)
                 if (ed_insert(&e, cur, (const uint8_t *)k + j, 1))
@@ -122,6 +148,22 @@ int main(int argc, char **argv)
                 cur = at;
             break;
         }
+        case 'U':
+        case 'R':
+            if (ed_undo(&e, k[0] == 'R', &done))
+                cur = done.cur;
+            break;
+        case 'a': {
+            const char *z = strchr(k, '/');
+            uint16_t no = (uint16_t)(z - k - 2), at = 0;
+            while ((at = ed_find(&e, at, (const uint8_t *)k + 2, no, 0)) != ED_NONE) {
+                ed_delete(&e, at, no);
+                ed_insert(&e, at, (const uint8_t *)z + 1, (uint16_t)strlen(z + 1));
+                cur = at = (uint16_t)(at + strlen(z + 1));
+            }
+            break;
+        }
+        case 'S': ed_saved(&e); keep_goal = 1; break;
         case 'L': cur = ed_line_at(&e, (uint16_t)atoi(k + 2)); break;
         case 'z': ed_delete(&e, cur, (uint16_t)atoi(k + 2)); break;
         case 'c': {
@@ -161,7 +203,7 @@ int main(int argc, char **argv)
     fwrite(p2, 1, n2, f);
 #endif
     fclose(f);
-    printf("lines %u eol %u len %u cur %u col %u line %u\n", e.lines, e.eol,
-           ed_len(&e), cur, ed_col(&e, ed_bol(&e, cur), cur), ed_line_of(&e, cur));
+    printf("lines %u eol %u len %u cur %u col %u line %u dirty %u\n", e.lines, e.eol,
+           ed_len(&e), cur, ed_col(&e, ed_bol(&e, cur), cur), ed_line_of(&e, cur), e.dirty);
     return 0;
 }

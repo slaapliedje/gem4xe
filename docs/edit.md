@@ -39,6 +39,7 @@ which line ends the file has.
 | ^N, ^O, ^S | a new, untitled text; opens another file; saves (an untitled one asks for a name) |
 | ^B | starts a selection the arrows stretch; again, lets it go |
 | ^A | selects the whole text |
+| ^Z, ^Y | undo, redo |
 | ^X, ^C, ^V | cut, copy, paste |
 | ^F | Find and replace: what to look for, what to put in its place, any case or not |
 | ^G | finds the next one |
@@ -69,7 +70,20 @@ scrap manager.
 **Find starts at the cursor and goes on from the top** when it reaches the
 end.  With "Any case" on, an Atari file's inverse video matches too.
 **Replace all** does the whole text, whatever the cursor's place, and says
-how many.  Neither looks for a line end.  There is no undo.
+how many.  Neither looks for a line end.
+
+## Undo
+
+**^Z takes back one step, and as many steps as there is room for**; ^Y
+does them again, until the text is changed another way.  A step is a run
+of typing up to a Return, an arrow or a click; one Return, Backspace or
+Delete; or one command, so a whole Replace all comes back at once.  Undone
+to the text that was last saved, the text no longer counts as changed.
+
+The steps are kept in a block of far memory as long as the text's (40 KB;
+less where there is not that much), with the bytes put in and the bytes
+taken out.  When it is full the oldest steps go.  Opening another file or
+New starts again.
 
 ## What it keeps
 
@@ -119,7 +133,7 @@ refused with an alert, never opened cut short, so a save can never
 truncate one.  (Show itself still shows only the first 16 KB of a
 file.)
 
-Not in this version: undo, more than one file at once, GEM's clipboard,
+Not in this version: more than one file at once, GEM's clipboard,
 a vi mode.
 
 ## Saving
@@ -138,6 +152,9 @@ text is in `EDIT.TMP`.
   the cursor's moves and the line count, kept right by counting line
   ends only in the few bytes around each change.  Portable C; nothing in
   it touches a file.
+- `src/apps/edundo.c` is undo: `ed_insert` and `ed_delete` write every
+  change to its journal, which reads backwards for undo and forwards for
+  redo.
 - `src/apps/edops.c` is the commands: the file, the selection and the
   clipboard -- a second buffer of edbuf.c's, in a block just big enough --
   find and replace, go to line.  On the 6502 it is in a bank of its own.
@@ -158,11 +175,11 @@ text is in `EDIT.TMP`.
 `make test-edit` runs both halves.
 
 - **On the host** (`tests/host/test_edit.py`, through
-  `tests/host/ed_host.c`): 28 cases written by hand from the rules above
+  `tests/host/ed_host.c`): 32 cases written by hand from the rules above
   -- every kind of line end, CR LF stepped over whole, a lone CR in a CR
   LF file, a $9B in an ST file, graphics and inverse video kept, up and
   down through tabs; files of every kind loaded and written with no key
-  pressed, byte for byte; a full buffer and an oversized file; and 236
+  pressed, byte for byte; a full buffer and an oversized file; and 234
   runs of random keys on awkward files against a model in Python
   written from the same rules, text, cursor and line count compared
   after each.  Breaking the CR LF rule failed it 73 ways, and masking
@@ -180,7 +197,7 @@ text is in `EDIT.TMP`.
   opened with ^O and the lines pasted into it as CR LF ones, and a word
   found and replaced.
 - **On the emulated 6502** (`tests/emu/apps6.py edit`): the selection,
-  the clipboard, find, Replace all, go to line, a drag, New and saving an
+  the clipboard, find, Replace all, go to line, undo and redo, a drag, New and saving an
   untitled text, each by the cursor and the mark EDIT then holds, and the
   files read back off the disk.
 - `make test-m41` adds the other side: on a disk with no `EDIT.PRG`,

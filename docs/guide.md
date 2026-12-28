@@ -244,7 +244,7 @@ whatever name it is given:
 | `G4BENCH.PRG` | a benchmark: lines, boxes, circles, text, blits, dialogs, windows and a Mandelbrot, timed on this machine, shown in a window and written to G4BENCH.TXT beside it -- a number to compare with somebody else's machine |
 | `GEMARC.PRG` | ARC archives: lists one, takes its files out and makes new ones -- the archives the Atari's ARC, SEA's ARC and PKARC write.  Drop an .ARC on it to open it |
 | `GEMARC.RSC` | its menus, alerts and words |
-| `EDIT.PRG` | a small text editor, for a CONFIG.SYS, a batch file or a README: Show a document from the desktop and press Return.  Atari files keep their $9B line ends and are drawn in the Atari's own characters; ST and PC files keep theirs.  Cut, copy and paste, find and replace, go to line.  Up to 32 KB |
+| `EDIT.PRG` | a small text editor, for a CONFIG.SYS, a batch file or a README: Show a document from the desktop and press Return.  Atari files keep their $9B line ends and are drawn in the Atari's own characters; ST and PC files keep theirs.  Cut, copy and paste, undo, find and replace, go to line.  Up to 32 KB |
 | `EDIT.RSC` | its menus, alerts and words |
 | `DISKUTIL.PRG` | formats a floppy -- single, enhanced, double or double-sided density, as a G4DOS and SpartaDOS X disk with folders or a DOS 2 and MyDOS one -- or copies one whole, onto another drive or, swapping disks, onto another disk in the same one.  Bootable puts G4DOS on a new disk, from the system disk in another drive.  A hard disk's partition is never formatted |
 | `DISKUTIL.RSC` | its dialog, alerts and words |
