@@ -2,7 +2,7 @@
 
 The G4DOS system floppy with the phase 123 gate accessory (M50.ACC) in the
 system's folder and the gate's program, M51.PRG (src/m51_app.c), in the
-root beside two resource files: M51E.RSC (EDIT.RSC: plain, its tree 0 a
+root beside two resource files: M51E.RSC (MINES.RSC: plain, its tree 0 a
 menu bar) and M51T.RSC (test.rsc: colour icons).  M51.PRG makes the calls
 a program makes on seeing AES 4.0 and keeps every answer in a global; this
 reads them by symbol once it says it is done.
@@ -19,7 +19,7 @@ reads them by symbol once it says it is done.
   5  appl_getinfo says so: process 0,1,1,1; menu_bar's inquiry; WF_TOP's
      words and WF_BOTTOM; AP_TERM and the shutdown; 64 is not answered,
      and gem4xe's own subject has moved to AES_CPX
-  6  rsrc_rcfix: EDIT.RSC from the program's memory, its menu bar the same
+  6  rsrc_rcfix: MINES.RSC from the program's memory, its menu bar the same
      width as rsrc_load makes it; a third resource and a file with colour
      icons are refused; rsrc_free gives nothing back
   7  menu_bar(0, MENU_INQUIRE): -1, the program's own id while its bar is
@@ -70,7 +70,7 @@ def make_disk(work):
     shutil.copy(os.path.join(BUILD, "gem-sys.atr"), disk)
     args = [sys.executable, os.path.join(ROOT, "tools", "sdk", "install.py"), disk,
             ACC, "GEM>M50.ACC", APP, "M51.PRG",
-            os.path.join(BUILD, "edit.rsc"), "M51E.RSC",
+            os.path.join(BUILD, "mines.rsc"), "M51E.RSC",
             os.path.join(BUILD, "test.rsc"), "M51T.RSC"]
     env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "tools"))
     r = subprocess.run(args, capture_output=True, text=True, env=env)
@@ -174,7 +174,7 @@ def main():
         check(info[5][0] != 0, f"AES_CPX, gem4xe's own subject, is ({info[5]})")
         # 6
         rc = [w("r_rcfix", k) for k in range(3)]
-        check(rc == [1, 0, 0], f"rsrc_rcfix: EDIT.RSC done 1, a third refused 0, "
+        check(rc == [1, 0, 0], f"rsrc_rcfix: MINES.RSC done 1, a third refused 0, "
                                f"colour icons refused 0 ({rc})")
         wd = [w("r_widths", k) for k in range(2)]
         check(wd[0] > 0 and wd[0] == wd[1],

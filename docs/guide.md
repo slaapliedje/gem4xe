@@ -207,11 +207,11 @@ The applications: the calculator, the clock and a hello-world program in `\APPS\
 
 ### `disks/gem6502.atr`
 
-**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no accelerator and a memory expansion -- about 1 MB of PORTB banks, or an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's 640 x 240 if there is one and ANTIC's screen if not.  It carries the desktop, the Control Panel with General and Color, FUJINET, the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; GemARC is on the 6502 applications floppy beside it, and the desk accessories are 65C816 programs so far.  The other files here are for the 65C816 -- this one is the 6502's.
+**The 6502 floppy: gem4xe on a stock 6502**, an XL or XE with no accelerator and a memory expansion -- about 1 MB of PORTB banks, or an Axlon-style one up to 4 MB.  Put it in D1: and turn the machine on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's 640 x 240 if there is one and ANTIC's screen if not.  It carries the desktop, the Control Panel with General and Color, FUJINET, the Calculator, the Clock, Mines, DISKUTIL, DUP and EDIT; GemARC and G4BENCH are on the 6502 applications floppy beside it, and the desk accessories are 65C816 programs so far.  The other files here are for the 65C816 -- this one is the 6502's.
 
 ### `disks/gem6502-apps.atr`
 
-**The 6502 applications floppy**: the 6502 programs with no room left beside the system on the 6502 floppy -- GemARC, the ARC archiver, so far -- each with its resource.  Not a boot disk: put it in D2: (or any drive) beside the 6502 floppy and run the program from its window.
+**The 6502 applications floppy**: the 6502 programs with no room left beside the system on the 6502 floppy -- GemARC, the ARC archiver, and the benchmark G4BENCH -- each with its resource.  Not a boot disk: put it in D2: (or any drive) beside the 6502 floppy and run the program from its window.
 
 ### `gem4xe-6502.car`
 
@@ -244,7 +244,7 @@ whatever name it is given:
 | `G4BENCH.PRG` | a benchmark: lines, boxes, circles, text, blits, dialogs, windows and a Mandelbrot, timed on this machine, shown in a window and written to G4BENCH.TXT beside it -- a number to compare with somebody else's machine |
 | `GEMARC.PRG` | ARC archives: lists one, takes its files out and makes new ones -- the archives the Atari's ARC, SEA's ARC and PKARC write.  Drop an .ARC on it to open it |
 | `GEMARC.RSC` | its menus, alerts and words |
-| `EDIT.PRG` | a small text editor, for a CONFIG.SYS, a batch file or a README: Show a document from the desktop and press Return.  Atari files keep their $9B line ends and are drawn in the Atari's own characters; ST and PC files keep theirs.  Up to 32 KB |
+| `EDIT.PRG` | a small text editor, for a CONFIG.SYS, a batch file or a README: Show a document from the desktop and press Return.  Atari files keep their $9B line ends and are drawn in the Atari's own characters; ST and PC files keep theirs.  Cut, copy and paste, find and replace, go to line.  Up to 32 KB |
 | `EDIT.RSC` | its menus, alerts and words |
 | `DISKUTIL.PRG` | formats a floppy -- single, enhanced, double or double-sided density, as a G4DOS and SpartaDOS X disk with folders or a DOS 2 and MyDOS one -- or copies one whole, onto another drive or, swapping disks, onto another disk in the same one.  Bootable puts G4DOS on a new disk, from the system disk in another drive.  A hard disk's partition is never formatted |
 | `DISKUTIL.RSC` | its dialog, alerts and words |

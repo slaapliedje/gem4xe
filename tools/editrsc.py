@@ -3,7 +3,7 @@
 
     tools/editrsc.py build/edit.rsc build/editrsc.h
 
-Two trees -- the menu bar and the About box -- and the free strings:
+Four trees -- the menu bar, the About box, Find and Go to line -- and the free strings:
 every alert, the file selector's title, and the words the info line is
 made of.  None of them is in the C (docs/shipping.md).
 
@@ -19,9 +19,10 @@ import rsc                                  # noqa: E402
 from rsc import ch, NIL                     # noqa: E402
 from aesref import (G_BOX, G_IBOX, G_STRING, G_BUTTON, G_TITLE,  # noqa: E402
                     NONE, NORMAL, SELECTABLE, DEFAULT, EXIT, DISABLED,
-                    OUTLINED, LASTOB)
+                    OUTLINED, LASTOB, G_FTEXT, EDITABLE, SELECTED, IBM,
+                    TE_LEFT)
 
-ADMENU, ADABOUT = 0, 1
+ADMENU, ADABOUT, ADFIND, ADLINE = 0, 1, 2, 3
 
 
 def keyed(label, key, width):
@@ -29,23 +30,38 @@ def keyed(label, key, width):
     return "  " + label.ljust(width - 5) + "^" + key + " "
 
 
-FILE_W = 16
+FILE_W, EDIT_W, FIND_W = 16, 18, 22
 MENU = [
     (" Desk ", 2, 20, ["  About EDIT...", "-", "1", "2", "3", "4", "5", "6"]),
-    (" File ", 8, FILE_W, [keyed("Open...", "O", FILE_W),
-                           keyed("Save", "S", FILE_W), "-",
+    (" File ", 8, FILE_W, [keyed("New", "N", FILE_W),
+                           keyed("Open...", "O", FILE_W),
+                           keyed("Save", "S", FILE_W),
+                           "  Save as...".ljust(FILE_W), "-",
                            keyed("Quit", "Q", FILE_W)]),
+    (" Edit ", 14, EDIT_W, [keyed("Cut", "X", EDIT_W),
+                            keyed("Copy", "C", EDIT_W),
+                            keyed("Paste", "V", EDIT_W), "-",
+                            keyed("Select", "B", EDIT_W),
+                            keyed("Select all", "A", EDIT_W)]),
+    (" Search ", 20, FIND_W, [keyed("Find, replace...", "F", FIND_W),
+                              keyed("Find next", "G", FIND_W),
+                              keyed("Replace, next", "R", FIND_W), "-",
+                              keyed("Go to line...", "L", FIND_W)]),
 ]
-TITLE_X = [0, 6]
-ACTIVE_W = 12                               # " Desk " and " File "
+TITLE_X = [0, 6, 12, 18]
+ACTIVE_W = 26                               # the four titles
 
 ROOT, THEBAR, THEACTIVE = 0, 1, 2
-DESKMENU, FILEMENU = 3, 4
-THEDROPS = 5
-DESKBOX, ABOUITEM = 6, 7                    # 8 separator, 9..14 accessories
-FILEBOX, OPENITEM, SAVEITEM = 15, 16, 17    # 18 separator
-QUITITEM = 19
-NOBS_MENU = 20
+DESKMENU, FILEMENU, EDITMENU, FINDMENU = 3, 4, 5, 6
+THEDROPS = 7
+DESKBOX, ABOUITEM = 8, 9                    # 10 separator, 11..16 accessories
+FILEBOX, NEWITEM, OPENITEM, SAVEITEM, SVASITEM = 17, 18, 19, 20, 21
+QUITITEM = 23                               # 22 separator
+EDITBOX, CUTITEM, COPYITEM, PASTITEM = 24, 25, 26, 27
+MARKITEM, ALLITEM = 29, 30                  # 28 separator
+FINDBOX, FINDITEM, NEXTITEM, REPLITEM = 31, 32, 33, 34
+LINEITEM = 36                               # 35 separator
+NOBS_MENU = 37
 
 
 def menu_tree(r):
@@ -53,14 +69,14 @@ def menu_tree(r):
         (NIL, THEBAR, THEDROPS, G_IBOX, NONE, NORMAL, 0, ch(0), ch(0), ch(80), ch(30)),
         (THEDROPS, THEACTIVE, THEACTIVE, G_BOX, NONE, NORMAL, 0x00001100,
          ch(0), ch(0), ch(80), ch(1, 2)),
-        (THEBAR, DESKMENU, FILEMENU, G_IBOX, NONE, NORMAL, 0,
+        (THEBAR, DESKMENU, FINDMENU, G_IBOX, NONE, NORMAL, 0,
          ch(2), ch(0), ch(ACTIVE_W), ch(1, 3)),
     ]
     for i, (title, _, _, _) in enumerate(MENU):
         nxt = THEACTIVE if i == len(MENU) - 1 else DESKMENU + i + 1
         objs.append((nxt, NIL, NIL, G_TITLE, NONE, NORMAL, r.string(title),
                      ch(TITLE_X[i]), ch(0), ch(len(title)), ch(1, 3)))
-    objs.append((ROOT, DESKBOX, FILEBOX, G_IBOX, NONE, NORMAL, 0,
+    objs.append((ROOT, DESKBOX, FINDBOX, G_IBOX, NONE, NORMAL, 0,
                  ch(0), ch(1, 3), ch(80), ch(30 - 1)))
     box = THEDROPS + 1
     for i, (_, x, w, items) in enumerate(MENU):
@@ -79,8 +95,12 @@ def menu_tree(r):
         box = last + 1
     assert len(objs) == NOBS_MENU, (len(objs), NOBS_MENU)
     assert objs[ABOUITEM][6].s.startswith("  About")
-    assert objs[SAVEITEM][6].s.startswith("  Save")
-    assert objs[QUITITEM][6].s.startswith("  Quit")
+    for at, text in ((NEWITEM, "New"), (OPENITEM, "Open"), (SAVEITEM, "Save"),
+                     (SVASITEM, "Save as"), (QUITITEM, "Quit"), (CUTITEM, "Cut"),
+                     (COPYITEM, "Copy"), (PASTITEM, "Paste"), (MARKITEM, "Select"),
+                     (ALLITEM, "Select all"), (FINDITEM, "Find,"), (NEXTITEM, "Find next"),
+                     (REPLITEM, "Replace"), (LINEITEM, "Go to")):
+        assert objs[at][6].s.startswith("  " + text), (at, text)
     assert objs[DESKBOX][2] - objs[DESKBOX][1] == 7    # eight children
     return r.tree(objs)
 
@@ -116,6 +136,60 @@ def about_tree(r):
     return r.tree(objs)
 
 
+# Find and replace.  A field's length is the length of the text it loads
+# with, so each loads as a row of '@', which EDIT empties the first time
+# (tools/diskrsc.py says why).
+FIELD_W = 24                                # FIND_W in src/apps/edit.h
+FNWANT, FNWITH, FNCASE, FNGO, FNALL, FNCANCEL = 3, 5, 6, 7, 8, 9
+
+
+def field(r, valid, w):
+    return r.ted("@" * w, "_" * w, valid * w, font=IBM, just=TE_LEFT)
+
+
+def find_tree(r):
+    exits = SELECTABLE | EXIT
+    objs = [
+        (NIL, 1, FNCANCEL, G_BOX, NONE, OUTLINED, 0x00021100, ch(0), ch(0), ch(44), ch(10)),
+        (2, NIL, NIL, G_STRING, NONE, NORMAL, r.string("Find and replace"),
+         ch(14), ch(1), ch(16), ch(1)),
+        (3, NIL, NIL, G_STRING, NONE, NORMAL, r.string("Find:"), ch(2), ch(3), ch(5), ch(1)),
+        (4, NIL, NIL, G_FTEXT, EDITABLE, NORMAL, field(r, "X", FIELD_W),
+         ch(17), ch(3), ch(FIELD_W), ch(1)),
+        (5, NIL, NIL, G_STRING, NONE, NORMAL, r.string("Replace with:"),
+         ch(2), ch(4), ch(13), ch(1)),
+        (6, NIL, NIL, G_FTEXT, EDITABLE, NORMAL, field(r, "X", FIELD_W),
+         ch(17), ch(4), ch(FIELD_W), ch(1)),
+        (7, NIL, NIL, G_BUTTON, SELECTABLE, SELECTED, r.string("Any case"),
+         ch(17), ch(6), ch(10), ch(1)),
+        (8, NIL, NIL, G_BUTTON, exits | DEFAULT, NORMAL, r.string("Find"),
+         ch(2), ch(8), ch(10), ch(1)),
+        (9, NIL, NIL, G_BUTTON, exits, NORMAL, r.string("Replace all"),
+         ch(15), ch(8), ch(13), ch(1)),
+        (ROOT, NIL, NIL, G_BUTTON, exits | LASTOB, NORMAL, r.string("Cancel"),
+         ch(31), ch(8), ch(10), ch(1)),
+    ]
+    return r.tree(objs)
+
+
+LNNUM, LNGO, LNCANCEL = 2, 3, 4
+
+
+def line_tree(r):
+    exits = SELECTABLE | EXIT
+    return r.tree([
+        (NIL, 1, LNCANCEL, G_BOX, NONE, OUTLINED, 0x00021100, ch(0), ch(0), ch(28), ch(6)),
+        (2, NIL, NIL, G_STRING, NONE, NORMAL, r.string("Go to line:"),
+         ch(3), ch(1, 4), ch(11), ch(1)),
+        (3, NIL, NIL, G_FTEXT, EDITABLE, NORMAL, field(r, "9", 5),
+         ch(16), ch(1, 4), ch(5), ch(1)),
+        (4, NIL, NIL, G_BUTTON, exits | DEFAULT, NORMAL, r.string("Go"),
+         ch(3), ch(4), ch(9), ch(1)),
+        (ROOT, NIL, NIL, G_BUTTON, exits | LASTOB, NORMAL, r.string("Cancel"),
+         ch(16), ch(4), ch(9), ch(1)),
+    ])
+
+
 # The free strings, in order: (index name, text).  '#' is a number the
 # program puts there, '@' a file's name or a kind of line end.
 STRINGS = [
@@ -128,12 +202,17 @@ STRINGS = [
     ("ST_FULL", "[1][The text is as long as|EDIT can hold.][ OK ]"),
     ("ST_TOPEN", "Open a file"),
     ("ST_INFO", "Line #  Column #  @   ^S saves, Esc closes"),
-    ("ST_TITLE", "EDIT"),
     ("ST_TEMP", "EDIT.TMP"),
     ("ST_EATARI", "Atari ($9B)"),
     ("ST_ECRLF", "CR LF"),
     ("ST_ELF", "LF"),
     ("ST_ECR", "CR"),
+    ("ST_UNTITLED", "Untitled"),
+    ("ST_TSAVE", "Save the text as"),
+    ("ST_EXISTS", "[2][There is a @ already.|Replace it?][Replace|Cancel]"),
+    ("ST_NOCOPY", "[1][There is not enough memory|to copy that.][ OK ]"),
+    ("ST_NOTFOUND", "[1][Not found.][ OK ]"),
+    ("ST_REPLACED", "[1][Replaced: #][ OK ]"),
 ]
 
 
@@ -141,15 +220,18 @@ def build():
     r = rsc.Rsc()
     assert menu_tree(r) == ADMENU
     assert about_tree(r) == ADABOUT
+    assert find_tree(r) == ADFIND
+    assert line_tree(r) == ADLINE
     for i, (name, text) in enumerate(STRINGS):
         assert r.free_string(text) == i, (name, i)
     return r
 
 
-INDICES = [("ADMENU", ADMENU), ("ADABOUT", ADABOUT),
-           ("DESKMENU", DESKMENU), ("FILEMENU", FILEMENU),
-           ("ABOUITEM", ABOUITEM), ("OPENITEM", OPENITEM),
-           ("SAVEITEM", SAVEITEM), ("QUITITEM", QUITITEM), ("ABOK", ABOK),
+NAMES = """ADMENU ADABOUT ADFIND ADLINE DESKMENU FILEMENU EDITMENU FINDMENU
+ABOUITEM NEWITEM OPENITEM SAVEITEM SVASITEM QUITITEM CUTITEM COPYITEM PASTITEM
+MARKITEM ALLITEM FINDITEM NEXTITEM REPLITEM LINEITEM ABOK
+FNWANT FNWITH FNCASE FNGO FNALL FNCANCEL LNNUM LNGO LNCANCEL""".split()
+INDICES = [*[(name, globals()[name]) for name in NAMES],
            *[(name, i) for i, (name, _) in enumerate(STRINGS)]]
 
 

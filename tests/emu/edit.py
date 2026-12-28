@@ -10,8 +10,11 @@ four documents to its root:
 
   ATARI.TXT  $9B line ends.  "XY", Return, ^S, Esc: XY on a line of its
              own, ended by $9B.
-  CRLF.TXT   an ST file.  Down, "Z", ^S, Esc: Z at the start of the
-             second line, and CR LF kept.
+  CRLF.TXT   an ST file.  ATARI.TXT, open before it in the same EDIT,
+             is copied whole (^A ^C) and CRLF.TXT opened with ^O; ^V
+             puts it in at the top with its $9B line ends made CR LF.
+             Then "Z" before SECOND, SECOND replaced by third (^F, ^R),
+             ^S, Esc.
   GFX.TXT    ATASCII graphics and inverse video.  The window must show
              the Atari's own glyphs, read off the screen against the
              machine's character set, and inverse letters white on
@@ -52,7 +55,7 @@ BIG = (b"A" * 39 + b"\x9b") * 1000
 
 WANT = {
     "ATARI.TXT": b"XY\x9b" + ATARI,
-    "CRLF.TXT": b"FIRST\r\nZSECOND\r\n",
+    "CRLF.TXT": b"ONE\r\nTWO\r\nFIRST\r\nZthird\r\n",
     "GFX.TXT": GFX,
     "BIG.TXT": BIG,
 }
@@ -163,6 +166,10 @@ def main():
         b.key(k, shift=shift, ctrl=ctrl)
         b.frames(wait)
 
+    def typed(text):
+        for c in text:
+            key({".": "PERIOD"}.get(c, c.upper()), wait=12)
+
     try:
         boot(b, syms, OUT)
         poke16(b, syms["ptr_state"] + 6, PTR_NONE)
@@ -204,15 +211,44 @@ def main():
             p = shot("ATARI.TXT-saved")
             check(find_text(p, "XY") is not None and find_text(p, "Line 2") is not None,
                   f"XY on its own line, the cursor on line 2 ({p})")
-            back()
+            # ONE / TWO copied: ^B at ONE, down two lines, ^C
+            key("B", ctrl=True)
+            key("EQUALS", ctrl=True)
+            key("EQUALS", ctrl=True)
+            p = shot("ATARI.TXT-selected")
+            inv = [(~r) & 0xFFFFFF for r in glyph_rows("ONE")]
+            check(find_rows(p, inv, 24) is not None,
+                  f"^B and the arrows select, drawn white on black ({p})")
+            key("C", ctrl=True)
 
-        # -- an ST file -------------------------------------------------------
-        p = edit("CRLF.TXT")
-        if check(p is not None, "...and on CRLF.TXT"):
-            check(find_text(p, "CR LF") is not None,
-                  f"its info line says CR LF ({p})")
+            # -- an ST file, opened from there --------------------------------
+            key("O", ctrl=True, wait=200)
+            t.settle(4000)
+            typed("CRLF.TXT")
+            key("RETURN", wait=200)
+            p = wait_for("CR LF", "CRLF.TXT-edit")
+            check(p is not None, "^O opens CRLF.TXT, whose info line says CR LF")
+            key("V", ctrl=True, wait=60)
             key("EQUALS", ctrl=True)
             key("Z", shift=True)
+            p = shot("CRLF.TXT-pasted")
+            check(find_text(p, "Line 4") is not None,
+                  f"^V puts in the two Atari lines ({p})")
+            key("F", ctrl=True, wait=200)
+            t.settle(4000)
+            typed("second")
+            key("TAB")
+            typed("third")
+            shot("CRLF.TXT-find")
+            key("RETURN", wait=100)
+            p = shot("CRLF.TXT-found")
+            inv = [(~r) & 0xFFFFFFFFFFFF for r in glyph_rows("SECOND")]
+            check(find_rows(p, inv, 48) is not None,
+                  f"^F second finds SECOND, any case, and selects it ({p})")
+            key("R", ctrl=True, wait=100)       # replaced; and there is no other
+            p = wait_for("Not found", "CRLF.TXT-replaced")
+            check(p is not None, "^R replaces it, and says there are no more")
+            key("RETURN", wait=100)
             key("S", ctrl=True, wait=300)
             back()
 

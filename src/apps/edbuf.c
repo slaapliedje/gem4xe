@@ -388,6 +388,123 @@ uint16_t ed_del_left(EDBUF *e, uint16_t p)
     return (uint16_t)(p - n);
 }
 
+uint16_t ed_lines_in(const EDBUF *e, uint16_t a, uint16_t z)
+{
+    return count(e, a, z);
+}
+
+uint16_t ed_line_of(const EDBUF *e, uint16_t p)
+{
+    return count(e, 0, p);
+}
+
+uint16_t ed_line_at(const EDBUF *e, uint16_t line)
+{
+    uint16_t p = 0, q, k;
+
+    while (line--) {
+        q = ed_eolpos(e, p);
+        k = ed_eol_at(e, q);
+        if (!k)
+            break;
+        p = (uint16_t)(q + k);
+    }
+    return p;
+}
+
+/* A character as a search that folds sees it. */
+static uint8_t folded(uint8_t c, uint8_t atari)
+{
+    if (atari && c != EOL_ATARI)
+        c = (uint8_t)(c & 0x7F);
+    if (c >= 'a' && c <= 'z')
+        c = (uint8_t)(c - 0x20);
+    return c;
+}
+
+uint16_t ed_find(const EDBUF *e, uint16_t from, const uint8_t *s, uint16_t n,
+                 int fold)
+{
+    uint16_t len = ed_len(e), last, i;
+    uint8_t atari = (uint8_t)(e->eol == ED_ATARI), c, w, first;
+
+    if (n == 0 || n > len)
+        return ED_NONE;
+    last = (uint16_t)(len - n);
+    first = s[0];
+    if (fold)
+        first = folded(first, atari);
+    for (; from <= last; from++) {
+        c = ed_at(e, from);
+        if (fold)
+            c = folded(c, atari);
+        if (c != first)
+            continue;
+        for (i = 1; i < n; i++) {
+            c = ed_at(e, (uint16_t)(from + i));
+            w = s[i];
+            if (fold) {
+                c = folded(c, atari);
+                w = folded(w, atari);
+            }
+            if (c != w)
+                break;
+        }
+        if (i >= n)
+            return from;
+    }
+    return ED_NONE;
+}
+
+#define PIECE 64U                   /* bytes put in at a time */
+
+int ed_paste(EDBUF *e, uint16_t p, const EDBUF *from, uint16_t a, uint16_t n,
+             uint16_t *end)
+{
+    uint8_t piece[PIECE];
+    uint16_t z, k = 0, w, len = ed_len(from);
+    uint8_t same = (uint8_t)(from->eol == e->eol);
+    uint32_t size;
+
+    if (a > len)
+        a = len;
+    if (n > (uint16_t)(len - a))
+        n = (uint16_t)(len - a);
+    z = (uint16_t)(a + n);
+    size = n;
+    if (!same) {
+        w = count(from, a, z);
+        if (from->eol == ED_CRLF)
+            size -= w;
+        if (e->eol == ED_CRLF)
+            size += w;
+    }
+    if (size > ed_room(e))
+        return 0;
+    while (a < z) {
+        w = same ? 0 : ed_eol_at(from, a);
+        if (w) {
+            a = (uint16_t)(a + w);
+            if (e->eol == ED_CRLF || e->eol == ED_CR)
+                piece[k++] = '\r';
+            if (e->eol == ED_CRLF || e->eol == ED_LF)
+                piece[k++] = '\n';
+            if (e->eol == ED_ATARI)
+                piece[k++] = EOL_ATARI;
+        } else {
+            piece[k++] = ed_at(from, a);
+            a++;
+        }
+        if (k >= PIECE - 1 || a >= z) {
+            ed_insert(e, p, piece, k);
+            p = (uint16_t)(p + k);
+            k = 0;
+        }
+    }
+    *end = p;
+    return 1;
+}
+
 void ed_loaded(EDBUF *e, uint16_t n)
 {
     uint16_t i;

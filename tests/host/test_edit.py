@@ -86,6 +86,7 @@ class Model:
         self.eol = EOLS[self.kind]
         self.cur = 0
         self.goal = 0
+        self.clip = (ATARI, b"")
 
     def eol_at(self, p):
         e = self.eol
@@ -102,6 +103,10 @@ class Model:
             n += 1 if k else 0
             p += k or 1
         return n + 1
+
+    @staticmethod
+    def lines_in(data, eol):
+        return bytes(data).count(eol)
 
     def bol(self, p):
         while p > 0 and not self.eol_before(p):
@@ -133,6 +138,18 @@ class Model:
             c += w
             q += 1
         return q
+
+    def find(self, p, want, fold):
+        def f(c):
+            if self.kind == ATARI and c != 0x9B:
+                c &= 0x7F
+            return c - 32 if 97 <= c <= 122 else c
+        text = [f(c) for c in self.t] if fold else list(self.t)
+        want = [f(c) for c in want] if fold else list(want)
+        for q in range(p, len(text) - len(want) + 1):
+            if text[q:q + len(want)] == want:
+                return q
+        return None
 
     def key(self, k):
         keep = False
@@ -169,6 +186,29 @@ class Model:
             q = self.eolpos(p)
             if self.eol_at(q):
                 p = self.atcol(q + len(self.eol), self.goal)
+        elif k[:2] in ("f:", "F:"):
+            q = self.find(p, k[2:].encode("latin-1"), k[0] == "F")
+            p = p if q is None else q
+        elif k.startswith("L:"):
+            starts = [0]
+            q = 0
+            while q < len(self.t):
+                j = self.eol_at(q)
+                q += j or 1
+                if j:
+                    starts.append(q)
+            p = starts[min(int(k[2:]), len(starts) - 1)]
+        elif k.startswith("z:"):
+            del self.t[p:p + int(k[2:])]
+        elif k.startswith("c:"):
+            self.clip = (self.kind, bytes(self.t[p:p + int(k[2:])]))
+        elif k == "v" or k.startswith("p:"):
+            if k != "v":
+                self.clip = (int(k[2]), k[4:].encode("latin-1"))
+            kind, data = self.clip
+            data = self.eol.join(data.split(EOLS[kind]))
+            self.t[p:p] = data
+            p += len(data)
         elif k == "h":
             p = self.bol(p)
         elif k == "e":
@@ -225,6 +265,25 @@ HAND = [
      b"\tA\x9b1!2345678B\x9b", 3),
     ("Backspace at the very start and Delete at the end do nothing",
      b"AB", ["b", "e", "x"], b"AB", 1),
+    ("find: the next one, and the cursor stays when there is none",
+     b"CAT cat\x9bcat\x9b", ["f:cat", "r", "f:cat", t(b"1"), "f:dog", t(b"2")],
+     b"CAT cat\x9b12cat\x9b", 3),
+    ("...in any case, and in inverse video in an Atari file",
+     b"-\x9b\xc3\xe1T\x9b", ["F:cat", t(b"!")], b"-\x9b!\xc3\xe1T\x9b", 3),
+    ("...but bit 7 is another character in an ST file",
+     b"-\n\xc3AT cat\n", ["F:cat", t(b"!")], b"-\n\xc3AT !cat\n", 3),
+    ("...and $1B is not a $9B line end",
+     b"A\x9bB\x1b", ["F:\x1b", t(b"!")], b"A\x9bB!\x1b", 2),
+    ("find at the very end of the text, and a false start before it",
+     b"aaab", ["f:aab", t(b"!")], b"a!aab", 1),
+    ("go to line, and past the last one goes to the last",
+     b"A\r\nB\r\nC", ["L:1", t(b"1"), "L:9", t(b"9")], b"A\r\n1B\r\n9C", 3),
+    ("copy and paste within a file",
+     b"AB\x9bCD\x9b", ["c:3", "L:2", "v", t(b"!")], b"AB\x9bCD\x9bAB\x9b!", 4),
+    ("ST lines pasted into an Atari file end in $9B, a lone CR kept",
+     b"X\x9b", ["p:1:A\r\nB\rC\r\n"], b"A\x9bB\rC\x9bX\x9b", 4),
+    ("Atari lines pasted into an ST file end in CR LF",
+     b"X\r\n", ["r", "p:0:A\x9bB\x9b"], b"XA\r\nB\r\n\r\n", 4),
 ]
 
 
@@ -258,6 +317,13 @@ def untouched():
           f"a file bigger than the buffer is refused: {info!r}")
     got, info = run(b"x" * 98, [t(b"ab"), t(b"c")], cap=99)
     check(got == b"a" + b"x" * 98, f"a full buffer takes no more: {len(got or b'')} bytes")
+    # pasted lines that grow: 30 of them, 60 bytes, are 90 in a CR LF file
+    clip = "p:0:" + "a\x9b" * 30
+    for cap, fits in ((94, True), (93, False)):
+        got, info = run(b"X\r\nY", [clip], cap=cap)
+        want = b"a\r\n" * 30 + b"X\r\nY" if fits else b"X\r\nY"
+        check(got == want, f"30 lines pasted with {cap - 4} bytes of room: "
+              f"{len(got or b'')} bytes, wanted {len(want)}")
     # A buffer all but full: the gap is 4 bytes, and putting it at the start
     # moves 1,996 bytes up by 4 and back -- an overlapping move longer than
     # the 6502's 256-byte page, which must go from the back going up and
@@ -272,6 +338,25 @@ def untouched():
 # -- at random ----------------------------------------------------------------
 KEYS = ["l", "r", "u", "d", "h", "e", "b", "x", "n"]
 ALPHABET = [b"a", b"\r", b"\n", b"\x9b", b"\t", b"\xc1", b"\x7f"]
+
+
+def block_key(rnd):
+    """Find, go to line, cut, copy or paste.  Copies are cut to 40 bytes
+    and few enough to paste that a run stays inside CAP."""
+    k = rnd.randrange(6)
+    if k == 0:
+        return rnd.choice("fF") + ":" + "".join(
+            rnd.choice("aA\xc1\t\x7f") for _ in range(rnd.randrange(1, 4)))
+    if k == 1:
+        return f"L:{rnd.randrange(10)}"
+    if k == 2:
+        return f"z:{rnd.randrange(12)}"
+    if k == 3:
+        return f"c:{rnd.randrange(40)}"
+    if k == 4:
+        kind = rnd.randrange(4)
+        return f"p:{kind}:" + "".join(rnd.choice("aB\r\n\x9b") for _ in range(rnd.randrange(90)))
+    return "v"
 
 
 def at_random():
@@ -289,7 +374,10 @@ def at_random():
                 continue
             keys = []
             for _ in range(rnd.randrange(1, 60)):
-                if rnd.random() < 0.3:
+                r = rnd.random()
+                if r < 0.2:
+                    keys.append(block_key(rnd))
+                elif r < 0.45:
                     keys.append("t:" + rnd.choice(ALPHABET).decode("latin-1"))
                 else:
                     keys.append(rnd.choice(KEYS))
@@ -303,6 +391,9 @@ def at_random():
                 continue
             check(info["cur"] == m.cur, f"random run {runs}: cursor "
                   f"{info['cur']}, the model's {m.cur}, keys {keys}")
+            line = m.t[:m.cur]
+            check(info["line"] == Model.lines_in(line, m.eol), f"random run "
+                  f"{runs}: on line {info['line']}, keys {keys}")
             check(info["lines"] == m.lines(), f"random run {runs}: "
                   f"{info['lines']} lines, the model counts {m.lines()}")
     return runs

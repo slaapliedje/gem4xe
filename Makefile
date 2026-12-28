@@ -925,8 +925,8 @@ build/ed_host6: src/apps/edbuf.c src/apps/edbuf.h tests/host/ed_host.c
 	@mkdir -p build
 	gcc -O1 -Wall -Wextra -D__CALYPSI_TARGET_6502__ -I src/apps -o $@ src/apps/edbuf.c tests/host/ed_host.c
 
-build/appsld/edbuf.o build/appsld/edit.o: src/apps/edbuf.h
-EDIT_OBJS = $(G4A_LIB_LD) build/appsld/edit.o build/appsld/edbuf.o
+build/appsld/edbuf.o build/appsld/edit.o build/appsld/edops.o: src/apps/edbuf.h src/apps/edit.h
+EDIT_OBJS = $(G4A_LIB_LD) build/appsld/edit.o build/appsld/edops.o build/appsld/edbuf.o
 $(eval $(call g4a,edit,$(EDIT_OBJS),2560,256,2048,,,$(LIB_LD)))
 
 # DISKUTIL (src/apps/diskutil.c, docs/disk-plan.md step 3): a disk
@@ -2657,7 +2657,7 @@ test-m50: build/gem-sys.atr build/gem.sym build/m50_acc.g4a build/m50_acc.sym \
 # REG_NEWNAME, menu_bar's inquiry, rsrc_rcfix, WF_TOP's words, global[] --
 # from inside a program, beside the phase 123 gate accessory.
 test-m51: build/gem-sys.atr build/gem.sym build/m50_acc.g4a build/m50_acc.sym \
-          build/m51_app.g4a build/m51_app.sym build/edit.rsc build/test.rsc
+          build/m51_app.g4a build/m51_app.sym build/mines.rsc build/test.rsc
 	python3 tests/emu/m51_aes4.py
 
 # AES 4's window messages (phase 125): WM_UNTOPPED to the window that lost

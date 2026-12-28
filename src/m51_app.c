@@ -5,7 +5,7 @@
  * global for tests/emu/m51_aes4.py to read by symbol.  It runs from the
  * G4DOS system floppy beside the phase 123 gate accessory (M50.ACC), so
  * that appl_search and appl_find have a second process to find, with two
- * resource files the gate puts beside it: M51E.RSC (EDIT.RSC, a plain
+ * resource files the gate puts beside it: M51E.RSC (MINES.RSC, a plain
  * resource whose tree 0 is a menu bar) and M51T.RSC (test.rsc, which has
  * colour icons).
  *
@@ -27,7 +27,7 @@ WORD r_reg;                     /* menu_register(own id, a title) */
 WORD r_newname, r_findnew;      /* REG_NEWNAME, and appl_find on it */
 WORD r_info[6][5];              /* appl_getinfo 4, 6, 11, 12, 64, AES_CPX */
 WORD r_bar[3];                  /* MENU_INQUIRE: before, with its bar, after */
-WORD r_rcfix[3];                /* EDIT.RSC: 1; a third resource: 0;
+WORD r_rcfix[3];                /* MINES.RSC: 1; a third resource: 0;
                                  * colour icons: 0 */
 WORD r_widths[2];               /* the menu's bar object: rcfix'd, loaded */
 WORD r_free;                    /* rsrc_free of the rcfix'd one */

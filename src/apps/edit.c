@@ -23,11 +23,9 @@
  * (tools/editrsc.py). */
 #include "gem.h"
 #include "edbuf.h"
+#include "edit.h"
 #include "editrsc.h"
 
-#define ED_MAX    32768L            /* the largest file EDIT opens */
-#define ED_CAP    40960U            /* the buffer: that, and 8 KB to type */
-#define PATHLEN   GEM_PATH_MAX
 #define MAXCOLS   100               /* a row of the window, at most */
 #define MARGIN    4                 /* pixels left of the text: even, so a
                                      * glyph copy stays on the fast path */
@@ -50,20 +48,23 @@ static WORD ww, whh;                /* ... and its size */
 static WORD rows, cols;             /* text cells it holds */
 static GEMTREE menu;
 
-static EDBUF ed;
+EDBUF ed;
 uint16_t cur;                       /* the cursor */
-static uint16_t goal;               /* the column up and
+uint16_t mark = ED_NONE;            /* the selection's other end */
+WORD marking;                       /* ^B: the arrows stretch it */
+static uint16_t drawn = ED_NONE;    /* the mark the window shows */
+uint16_t goal;               /* the column up and
                                      * down aim for */
 uint16_t curline;                   /* the cursor's line, from 0 */
-static uint16_t top, topline;       /* the first row's line: where, which */
-static uint16_t left;               /* the first column shown */
+uint16_t top, topline;       /* the first row's line: where, which */
+uint16_t left;               /* the first column shown */
 FPTR(uint8_t) glyphs;               /* the Atari's characters, 0 if none */
 
-static char path[PATHLEN];          /* the file's, "" for none */
-static char lastdir[PATHLEN];
+char path[PATHLEN];          /* the file's, "" for none */
+char lastdir[PATHLEN];
 static char title[PATHLEN + 6];
 static char info[100];
-static char msg[300];
+char msg[300];
 static char run[MAXCOLS + 1];       /* a run of one row, for v_gtext */
 
 static WORD work_in[11] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2 };
@@ -71,7 +72,7 @@ static WORD work_out[57];
 
 /* -- small things ------------------------------------------------------------ */
 
-static FPTR(const char) str(WORD i)
+FPTR(const char) str(WORD i)
 {
     GEMADDR s = 0;
 
@@ -88,7 +89,7 @@ static uint16_t slen(FPTR(const char) s)
     return n;
 }
 
-static uint16_t nlen(const char *s)
+uint16_t nlen(const char *s)
 {
     uint16_t n = 0;
 
@@ -97,7 +98,7 @@ static uint16_t nlen(const char *s)
     return n;
 }
 
-static void scpy(char *d, FPTR(const char) s, uint16_t max)
+void scpy(char *d, FPTR(const char) s, uint16_t max)
 {
     uint16_t k;
     char c;
@@ -146,7 +147,7 @@ static void fill(char *d, uint16_t max, WORD which, const uint32_t *nums,
 }
 
 /* The name part of a path. */
-static const char *name_of(const char *p)
+const char *name_of(const char *p)
 {
     uint16_t k, cut = 0;
 
@@ -156,13 +157,17 @@ static const char *name_of(const char *p)
     return p + cut;
 }
 
-static WORD alert(WORD which, uint32_t n)
+WORD alert(WORD which, uint32_t n)
 {
-    fill(msg, sizeof msg, which, &n, FP_NEAR(const char, name_of(path)));
+    FPTR(const char) who = str(ST_UNTITLED);
+
+    if (path[0])                        /* not a ?:, as in set_title */
+        who = FP_NEAR(const char, name_of(path));
+    fill(msg, sizeof msg, which, &n, who);
     return form_alert(1, msg);
 }
 
-static void dir_of(const char *p, char *dir)
+void dir_of(const char *p, char *dir)
 {
     uint16_t k, cut = (uint16_t)(name_of(p) - p);
 
@@ -251,6 +256,23 @@ static void glyph_draw(uint16_t c, WORD x, WORD y, WORD inverse)
     vrt_cpyfm(vh, MD_REPLACE, pxy, &src, &scr, col);
 }
 
+/* The selection, from the mark to the cursor: sa up to sz, equal when
+ * there is none. */
+void sel_span(uint16_t *sa, uint16_t *sz)
+{
+    uint16_t m = mark, c = cur;
+
+    if (m == ED_NONE)
+        m = c;
+    if (m < c) {
+        *sa = m;
+        *sz = c;
+    } else {
+        *sa = c;
+        *sz = m;
+    }
+}
+
 /* -- drawing ------------------------------------------------------------------ */
 
 static void bar(WORD x, WORD y, WORD w, WORD color)
@@ -288,14 +310,15 @@ static void draw_row(WORD r, uint16_t p)
 {
     WORD y = (WORD)(wy + r * hchar), inv = 0, cinv, at = 0;
     WORD atari = ed.eol == ED_ATARI;
-    uint16_t col = 0, n = 0, len = ed_len(&ed), w, c, shown;
+    uint16_t col = 0, n = 0, len = ed_len(&ed), w, c, shown, sa, sz;
 
+    sel_span(&sa, &sz);
     bar(wx, y, ww, 0);
     if (p == 0xFFFF)
         return;
     for (;;) {
         WORD end = p >= len || ed_eol_at(&ed, p);
-        WORD here = p == cur;
+        WORD here = p == cur && (sa == sz), sel;  /* no block beside a selection */
 
         if (end)
             c = ' ';
@@ -309,6 +332,9 @@ static void draw_row(WORD r, uint16_t p)
         } else if (c < 0x20) {
             c = ' ';                    /* a tab is spaces, a control too */
         }
+        sel = p >= sa && p < sz;
+        if (sel)
+            cinv = !cinv;
         if (here)
             cinv = !cinv;
         while (w--) {
@@ -336,7 +362,7 @@ static void draw_row(WORD r, uint16_t p)
             col++;
             c = ' ';                    /* a tab's other columns */
             if (here)
-                cinv = 0, here = 0;
+                cinv = sel, here = 0;
         }
         if (end || col >= (uint16_t)(left + cols))
             break;
@@ -415,12 +441,12 @@ static void redraw(WORD x, WORD y, WORD w, WORD h)
     redraw_rows(0, rows, x, y, w, h);
 }
 
-static void redraw_all(void)
+void redraw_all(void)
 {
     redraw(wx, wy, ww, whh);
 }
 
-static void set_slider(void)
+void set_slider(void)
 {
     uint16_t n = ed.lines;
     WORD size = 1000, pos = 0;
@@ -433,10 +459,10 @@ static void set_slider(void)
     wind_set(wh, WF_VSLIDE, pos, 0, 0, 0);
 }
 
-static void set_title(void)
+void set_title(void)
 {
     uint16_t k;
-    FPTR(const char) s = str(ST_TITLE);
+    FPTR(const char) s = str(ST_UNTITLED);
 
     /* not a ?: -- its arms differed only in const, and cc65816 makes
      * such a ?: NEAR, bank byte and all (B27, tools/ccbug) */
@@ -455,7 +481,7 @@ static void set_title(void)
     wind_set_str(wh, WF_NAME, title);
 }
 
-static void set_info(void)
+void set_info(void)
 {
     uint32_t n[2];
 
@@ -481,7 +507,7 @@ static void work_area(void)
 /* -- the cursor and the view -------------------------------------------------- */
 
 /* The cursor's row on screen, or -1 when it is off it. */
-static WORD cur_row(void)
+WORD cur_row(void)
 {
     if (curline < topline || curline >= (uint16_t)(topline + rows))
         return -1;
@@ -542,176 +568,21 @@ static void view_from(long n)
     redraw_all();
 }
 
-/* -- the file ----------------------------------------------------------------- */
-
-static void reset_view(void)
-{
-    cur = goal = curline = top = topline = left = 0;
-}
-
-/* Read `p` into the buffer; FALSE (and an alert) if it is not taken.  A
- * name that is not there is a new, empty file. */
-static WORD load(const char *p)
-{
-    LONG h, n;
-
-    scpy(path, FP_NEAR(const char, p), PATHLEN);
-    ed_init(&ed, ed.b, ED_CAP);
-    reset_view();
-    h = Fopen(path, 0);
-    if (h == EFILNF) {
-        ed_loaded(&ed, 0);
-        return TRUE;
-    }
-    if (h < 0) {
-        alert(ST_NOOPEN, 0);
-        path[0] = 0;
-        return FALSE;
-    }
-    graf_mouse(BUSYBEE, 0);
-    n = Fread((WORD)h, ED_MAX + 1, ed.b);
-    Fclose((WORD)h);
-    graf_mouse(ARROW, 0);
-    if (n > ED_MAX) {
-        alert(ST_TOOBIG, (uint32_t)(ED_MAX / 1024));
-        path[0] = 0;
-        ed_loaded(&ed, 0);
-        return FALSE;
-    }
-    if (n < 0) {
-        alert(ST_NOOPEN, 0);
-        path[0] = 0;
-        ed_loaded(&ed, 0);
-        return FALSE;
-    }
-    ed_loaded(&ed, (uint16_t)n);
-    return TRUE;
-}
-
-/* The text written to `name`; FALSE if any of it was not. */
-static WORD write_to(const char *name)
-{
-    uint16_t n1, n2;
-    ed_ptr p2;
-    LONG h, a, b = 0;
-
-    h = Fcreate(name, 0);
-    if (h < 0)
-        return FALSE;
-    ed_span(&ed, &n1, &p2, &n2);
-    a = n1 ? Fwrite((WORD)h, (LONG)n1, ed.b) : 0;
-    if (a == (LONG)n1 && n2)
-        b = Fwrite((WORD)h, (LONG)n2, p2);
-    Fclose((WORD)h);
-    return (WORD)(a == (LONG)n1 && b == (LONG)n2);
-}
-
-/* Save: written beside the file as EDIT.TMP, and only then put in its
- * place, so a full disk leaves the file as it was.  A DOS that cannot
- * rename (SpartaDOS X 4.49e, docs/edit.md) has the text written over the
- * file instead -- the copy in EDIT.TMP is already safe -- and the copy is
- * kept only if that fails too. */
-static WORD save(void)
-{
-    char temp[PATHLEN];
-    uint16_t k;
-    FPTR(const char) t = str(ST_TEMP);
-    char c;
-
-    dir_of(path, temp);
-    for (k = 0; temp[k]; k++)
-        ;
-    while ((c = FNEXT(char, t)) != 0 && k < PATHLEN - 1)
-        temp[k++] = c;
-    temp[k] = 0;
-    graf_mouse(BUSYBEE, 0);
-    if (!write_to(temp)) {
-        Fdelete(temp);
-        graf_mouse(ARROW, 0);
-        alert(ST_NOSAVE, 0);
-        return FALSE;
-    }
-    Fdelete(path);
-    if (Frename(temp, path) < 0) {
-        if (!write_to(path)) {
-            graf_mouse(ARROW, 0);
-            alert(ST_INTEMP, 0);
-            return FALSE;
-        }
-        Fdelete(temp);
-    }
-    graf_mouse(ARROW, 0);
-    ed.dirty = 0;
-    set_title();
-    return TRUE;
-}
-
-/* Changed: ask.  TRUE when it is all right to let the text go. */
-static WORD let_go(void)
-{
-    if (!ed.dirty || !path[0])
-        return TRUE;
-    switch (alert(ST_CHANGED, 0)) {
-    case 1:  return save();
-    case 2:  return TRUE;
-    default: return FALSE;
-    }
-}
-
-/* The file selector, in lastdir: the path chosen, or FALSE. */
-static WORD fsel_ask(char *out)
-{
-    char p[PATHLEN], s[16], t[40];
-    WORD button = 0;
-    uint16_t k, j;
-
-    scpy(p, FP_NEAR(const char, lastdir), PATHLEN - 4);
-    k = nlen(p);
-    p[k++] = '*';
-    p[k++] = '.';
-    p[k++] = '*';
-    p[k] = 0;
-    s[0] = 0;
-    scpy(t, str(ST_TOPEN), sizeof t);   /* the title near: the 6502 binding's */
-    fsel_exinput(p, s, &button, t);
-    if (button != 1 || !s[0])
-        return FALSE;
-    dir_of(p, lastdir);
-    scpy(out, FP_NEAR(const char, lastdir), PATHLEN);
-    k = nlen(out);
-    for (j = 0; s[j] && k < PATHLEN - 1; j++)
-        out[k++] = s[j];
-    out[k] = 0;
-    return TRUE;
-}
-
-static void opened(void)
-{
-    set_title();
-    set_info();
-    set_slider();
-    redraw_all();
-}
-
-static void do_open(void)
-{
-    char p[PATHLEN];
-
-    if (!let_go() || !fsel_ask(p))
-        return;
-    load(p);
-    opened();
-}
-
 /* -- keys --------------------------------------------------------------------- */
 
 /* The cursor moved or the text changed: draw what that touched.  `row`
- * is the cursor's row before, `lines` the text's line count. */
-static void touched(WORD row, uint16_t lines)
+ * is the cursor's row before, `lines` the text's line count.  A selection
+ * begun or let go redraws the window; one stretched, the rows between
+ * where its end was and where it is. */
+void touched(WORD row, uint16_t lines)
 {
-    WORD now;
+    WORD now, was, t;
 
-    if (follow()) {
+    if (mark == cur && !marking)
+        mark = ED_NONE;
+    was = drawn != mark && !(drawn == ED_NONE && mark == cur);
+    drawn = mark;
+    if (follow() || was) {
         set_slider();
         redraw_all();
     } else if (lines != ed.lines) {
@@ -722,6 +593,14 @@ static void touched(WORD row, uint16_t lines)
             row = 0;
         set_slider();
         redraw_rows(row, rows, wx, wy, ww, whh);
+    } else if (mark != ED_NONE && row >= 0) {
+        now = cur_row();
+        if (now < row) {
+            t = row;
+            row = now;
+            now = t;
+        }
+        redraw_rows(row, (WORD)(now + 1), wx, wy, ww, whh);
     } else {
         now = cur_row();
         if (row >= 0)
@@ -732,20 +611,15 @@ static void touched(WORD row, uint16_t lines)
     set_info();
 }
 
+/* A character typed; what is selected gives way to it. */
 static void typed(uint8_t c)
 {
-    WORD was = ed.dirty;
-
-    if (!path[0])
-        return;
+    sel_delete();
     if (!ed_insert(&ed, cur, &c, 1)) {
         alert(ST_FULL, 0);
         return;
     }
     cur++;
-    goal = ed_col(&ed, ed_bol(&ed, cur), cur);
-    if (!was)
-        set_title();
 }
 
 static void up(WORD n)
@@ -778,6 +652,16 @@ static WORD do_key(WORD ks, WORD kr)
     WORD keep = FALSE, was = ed.dirty;
     uint16_t lines = ed.lines, c = (uint16_t)(kr & 0xFF), k;
 
+    /* A selection stays while ^B is stretching it; otherwise a move lets
+     * it go. */
+    switch ((UWORD)kr) {
+    case KEY_UP: case KEY_DOWN: case KEY_LEFT: case KEY_RIGHT:
+        if (!marking)
+            mark = ED_NONE;
+        break;
+    default:
+        break;
+    }
     switch ((UWORD)kr) {
     case KEY_UP:
         up(page ? rows : 1);
@@ -807,35 +691,50 @@ static WORD do_key(WORD ks, WORD kr)
         }
         break;
     case KEY_RET:
-        if (!path[0])
-            return FALSE;
+        sel_delete();
         if (!ed_newline(&ed, cur)) {
             alert(ST_FULL, 0);
-            return FALSE;
+            break;
         }
         cur = ed_right(&ed, cur);
         curline++;
         break;
     case KEY_BS:
-        if (!path[0] || !cur)
+        if (sel_delete())
+            break;
+        if (!cur)
             return FALSE;
         if (ed_eol_before(&ed, cur))
             curline--;
         cur = ed_del_left(&ed, cur);
         break;
     case KEY_DEL:
-        if (!path[0])
-            return FALSE;
+        if (sel_delete())
+            break;
         cur = ed_del_right(&ed, cur);
         break;
     case KEY_TAB:
         typed((uint8_t)(ed.eol == ED_ATARI ? ATASCII_TAB : '\t'));
         break;
     case KEY_ESC:
-        return do_menu(0, QUITITEM);
+        if (mark == ED_NONE)
+            return do_menu(0, QUITITEM);
+        mark = ED_NONE;
+        marking = FALSE;
+        break;
     default:
         if ((ks & K_CTRL) && c >= 1 && c <= 26) {
             switch (c + 'A' - 1) {
+            case 'N': return do_menu(0, NEWITEM);
+            case 'X': return do_menu(0, CUTITEM);
+            case 'C': return do_menu(0, COPYITEM);
+            case 'V': return do_menu(0, PASTITEM);
+            case 'B': return do_menu(0, MARKITEM);
+            case 'A': return do_menu(0, ALLITEM);
+            case 'F': return do_menu(0, FINDITEM);
+            case 'G': return do_menu(0, NEXTITEM);
+            case 'R': return do_menu(0, REPLITEM);
+            case 'L': return do_menu(0, LINEITEM);
             case 'O': return do_menu(0, OPENITEM);
             case 'S': return do_menu(0, SAVEITEM);
             case 'Q': return do_menu(0, QUITITEM);
@@ -855,37 +754,73 @@ static WORD do_key(WORD ks, WORD kr)
     return FALSE;
 }
 
-/* A click in the text: the cursor there. */
-static void click(WORD mx, WORD my)
+/* The cursor to the character at mx my; FALSE past the last line. */
+static WORD point_to(WORD mx, WORD my)
 {
-    WORD row = cur_row(), r;
-    uint16_t lines = ed.lines, p, col;
+    WORD r = (WORD)((my - wy) / hchar);
+    uint16_t p = lines_down(top, (uint16_t)r), col;
 
-    if (mx < wx || mx >= wx + ww || my < wy || my >= wy + whh)
-        return;
-    r = (WORD)((my - wy) / hchar);
-    p = lines_down(top, (uint16_t)r);
     if (p == 0xFFFF)
-        return;
-    col = (uint16_t)(left + (mx - wx - MARGIN < 0 ? 0 : (mx - wx - MARGIN) / wchar));
+        return FALSE;
+    mx = (WORD)(mx - wx - MARGIN);
+    if (mx < 0)
+        mx = 0;
+    col = (uint16_t)(left + mx / wchar);
     cur = ed_atcol(&ed, p, col);
     curline = (uint16_t)(topline + r);
     goal = ed_col(&ed, p, cur);
-    touched(row, lines);
+    return TRUE;
+}
+
+/* A click in the text: the cursor there; with Shift, the selection
+ * stretched to there.  Dragged, it selects, and past the window's top or
+ * bottom the text scrolls under it. */
+static void click(WORD mx, WORD my, WORD ks)
+{
+    WORD row = cur_row(), mb, lastx = mx, lasty = my;
+    uint16_t was;
+
+    if (mx < wx || mx >= wx + ww || my < wy || my >= wy + whh)
+        return;
+    was = cur;
+    if (!point_to(mx, my))
+        return;
+    marking = FALSE;
+    if (!(ks & (K_LSHIFT | K_RSHIFT)))
+        mark = ED_NONE;
+    else if (mark == ED_NONE)
+        mark = was;
+    touched(row, ed.lines);
+    wind_update(BEG_MCTRL);
+    for (;;) {
+        graf_mkstate(&mx, &my, &mb, &ks);
+        if (!(mb & 1))
+            break;
+        row = cur_row();
+        was = cur;
+        if (my < wy)
+            up(1);
+        else if (my >= wy + rows * hchar)
+            down(1);
+        else if (mx != lastx || my != lasty)
+            point_to(mx, my);
+        lastx = mx;
+        lasty = my;
+        if (cur != was) {
+            if (mark == ED_NONE)
+                mark = was;
+            touched(row, ed.lines);
+        }
+        evnt_timer(20, 0);
+    }
+    wind_update(END_MCTRL);
 }
 
 static void about(void)
 {
     GEMTREE t;
-    WORD x, y, w, h;
 
-    rsrc_gaddr(R_TREE, ADABOUT, (GEMADDR *)&t);
-    form_center(t, &x, &y, &w, &h);
-    form_dial(FMD_START, 0, 0, 0, 0, x, y, w, h);
-    objc_draw(t, 0, 8, x, y, w, h);
-    form_do(t, 0);
-    TSET(t, ABOK, ob_state, NORMAL);
-    form_dial(FMD_FINISH, 0, 0, 0, 0, x, y, w, h);
+    dialog(ADABOUT, 0, &t);
 }
 
 /* A menu item; TRUE to quit. */
@@ -896,7 +831,18 @@ static WORD do_menu(WORD title_obj, WORD item)
     switch (item) {
     case ABOUITEM: about(); break;
     case OPENITEM: do_open(); break;
-    case SAVEITEM: if (path[0]) save(); break;
+    case NEWITEM:  do_new(); break;
+    case SAVEITEM: do_save(); break;
+    case SVASITEM: do_saveas(); break;
+    case CUTITEM:  if (sel_copy()) { op_begin(); sel_delete(); op_end(); } break;
+    case COPYITEM: sel_copy(); break;
+    case PASTITEM: do_paste(); break;
+    case MARKITEM: do_mark(); break;
+    case ALLITEM:  do_all(); break;
+    case FINDITEM: do_find(); break;
+    case NEXTITEM: do_next(); break;
+    case REPLITEM: do_replace(); break;
+    case LINEITEM: do_line(); break;
     case QUITITEM: quit = let_go(); break;
     default: break;
     }
@@ -983,7 +929,7 @@ int main(void)
             p[k++] = tail[i++];
         p[k] = 0;
     }
-    if (!p[0] && !fsel_ask(p))
+    if (!p[0] && !fsel_ask(p, ST_TOPEN))
         done = TRUE;
     if (!done && !load(p))
         done = TRUE;
@@ -1072,7 +1018,7 @@ int main(void)
         if ((ev & MU_KEYBD) && !done)
             done = do_key(ks, kr);
         if ((ev & MU_BUTTON) && !done && wind_find(mx, my) == wh)
-            click(mx, my);
+            click(mx, my, ks);
     }
     if (wh >= 0) {
         wind_close(wh);

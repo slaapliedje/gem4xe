@@ -507,13 +507,13 @@ build/gem6502.atr: build/a6auto.xex build/desktop.rsc build/deskicon.rsc build/p
                    build/general.rsc build/color.rsc build/fdos.elf build/fdboot.elf \
                    build/fujinet6.g6a build/fujinet.rsc tools/mkfloppy.py tools/atr.py \
                    build/calc6.g6a build/calc.rsc build/clock6.g6a build/clock.rsc \
-                   build/mines6.g6a build/mines.rsc build/g4bench6.g6a \
+                   build/mines6.g6a build/mines.rsc \
                    build/diskutil6.g6a build/diskutil.rsc build/dup6.g6a build/dup.rsc \
                    build/edit6.g6a build/edit.rsc
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502
 # the second: the 6502 programs that do not fit beside the system
-build/gem6502-apps.atr: build/gemarc6.g6a build/gemarc.rsc tools/mkfloppy.py tools/atr.py
+build/gem6502-apps.atr: build/gemarc6.g6a build/gemarc.rsc build/g4bench6.g6a tools/mkfloppy.py tools/atr.py
 	@rm -f $@
 	python3 tools/mkfloppy.py $@ --g6502-apps
 release6: build/gem6502.atr build/gem6502-apps.atr
@@ -663,7 +663,7 @@ $(eval $(call app6,mines,mines:src/apps/mines.c:1 minefld:src/apps/minefld.c:2 g
 $(eval $(call app6,g4bench,g4bench:src/apps/g4bench.c:1 gemlib:src/app/gemlib.c:2,2,))
 $(eval $(call app6,diskutil,diskutil:src/apps/diskutil.c:1 diskops:src/apps/diskops.c:1 mkfs:src/apps/mkfs.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/diskops.h src/apps/mkfs.h build/diskrsc.h))
 $(eval $(call app6,dup,dup:src/apps/dup.c:1 diskops:src/apps/diskops.c:2 mkfs:src/apps/mkfs.c:3 gemlib:src/app/gemlib.c:3,3,src/apps/diskops.h src/apps/mkfs.h build/duprsc.h))
-$(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2,2,src/apps/edbuf.h build/editrsc.h))
+$(eval $(call app6,edit,edit:src/apps/edit.c:1 edbuf:src/apps/edbuf.c:2 gemlib:src/app/gemlib.c:2 edops:src/apps/edops.c:3,3,src/apps/edbuf.h src/apps/edit.h build/editrsc.h))
 $(eval $(call app6,gemarc,gemarc:src/apps/gemarc.c:1 arcfile:src/apps/arcfile.c:2 arccodec:src/apps/arccodec.c:2 gemlib:src/app/gemlib.c:3,3,src/apps/arccodec.h src/apps/arcfile.h build/gemarcrsc.h))
 
 # their gate (tests/emu/apps6.py): the system and the programs' resources

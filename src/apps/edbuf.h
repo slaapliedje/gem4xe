@@ -108,4 +108,22 @@ void     ed_delete(EDBUF *e, uint16_t p, uint16_t n);
 uint16_t ed_del_right(EDBUF *e, uint16_t p);
 uint16_t ed_del_left(EDBUF *e, uint16_t p);
 
+#define ED_NONE    0xFFFFU          /* no such place */
+
+/* Line ends before p, which is p's line counted from 0; and the start of
+ * line `line` counted so, or of the last line when there are fewer. */
+uint16_t ed_line_of(const EDBUF *e, uint16_t p);
+uint16_t ed_lines_in(const EDBUF *e, uint16_t a, uint16_t z);  /* a <= z */
+uint16_t ed_line_at(const EDBUF *e, uint16_t line);
+/* The first place at or after `from` where the n bytes s stand, or
+ * ED_NONE.  With `fold`, a letter matches in either case, and in an
+ * Atari file inverse video matches its plain character. */
+uint16_t ed_find(const EDBUF *e, uint16_t from, const uint8_t *s, uint16_t n,
+                 int fold);
+/* n bytes of `from` at a (as many as it has) put into e at p, each line end of from's kind
+ * becoming one of e's.  *end is the place after them.  FALSE when they do
+ * not fit, and nothing has changed.  Two different buffers. */
+int      ed_paste(EDBUF *e, uint16_t p, const EDBUF *from, uint16_t a,
+                  uint16_t n, uint16_t *end);
+
 #endif

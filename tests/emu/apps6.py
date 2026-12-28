@@ -27,6 +27,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from a8test.launcher import launch, config_dir_for  # noqa: E402
 import atr                                    # noqa: E402
+from sdx816 import find_text                  # noqa: E402
 
 BUILD = os.path.abspath(os.path.join(ROOT, "build"))
 OUT = os.path.join(BUILD, "shots", "apps6")
@@ -403,16 +404,145 @@ def edit(work):
         check(m.word("cur") == 11 and m.word("curline") == 1,
               f"typed: the cursor at {m.word('cur')}, line {m.word('curline')}; want 11, 1")
         m.shot("typed")
+        edit_commands(m)
         m.b.key("S", ctrl=True)
         m.until(lambda: m.mem("ed", 14)[13] == 0, "^S: saved (the buffer clean)", limit=3000)
+        m.settle()
+
+        # New, and an untitled text saved under a name it is asked for
+        m.press("N", lambda: m.byte("path") == 0, ctrl=True)
+        check(edit_text(m) == b"" and m.byte("path") == 0, "^N: an empty, untitled text")
+        typed("X", shift=True)
+        m.b.key("S", ctrl=True)
+        m.b.frames(200)
+        m.settle()
+        m.shot("save-as")
+        for k in "TWO.TXT":
+            m.b.key({".": "PERIOD"}.get(k, k))
+            m.b.frames(12)
+        m.b.key("RETURN")
+        m.until(lambda: m.mem("ed", 14)[13] == 0, "^S on it asks for a name and saves", limit=3000)
+        check(m.mem("path", 16).split(b"\0")[0] == b"A:\\TWO.TXT", "...which is then its path")
         n0 = m.started_count()
         k = m.press("Q", lambda: m.ended(n0), ctrl=True)
         check(m.ended(n0), f"^Q: EDIT returned ({k} tries)")
     finally:
         m.stop()
-    disk = m.written(0)
-    check(b"NEW     TXT" in disk, "NEW.TXT is on D1:")
-    check(b"HELLO\x9bWORLD" in disk, "...holding HELLO, an Atari line end, WORLD")
+    with open(os.path.join(work, "after.atr"), "wb") as f:
+        f.write(m.written(0))
+    fs = atr.open_fs(atr.ATRImage.load(os.path.join(work, "after.atr")))
+    names = {n.filename.upper() for n in fs.entries("")}
+    for name, want in (("NEW.TXT", EDIT_WANT), ("TWO.TXT", b"X")):
+        got = fs.read(name) if name in names else None
+        check(got == want, f"{name} on the disk: {got!r}, wanted {want!r}")
+
+
+# HELLO / WORLD, put through edit_commands
+EDIT_WANT = b"HELLO\x9bMOONHELLO\x9bMOONHELLO\x9bMOON"
+
+
+def edit_text(m):
+    """EDIT's text, out of its gap buffer in far memory: only the length
+    and the line count are near, so the length it has (edbuf.h)."""
+    e = m.mem("ed", 14)
+    cap, gs, ge = (int.from_bytes(e[k:k + 2], "little") for k in (4, 6, 8))
+    return b"?" * (cap - (ge - gs))
+
+
+def edit_commands(m):
+    """The Edit and Search menus by their keys, on HELLO / WORLD with the
+    cursor at its end; what the keys must make is worked out here, and the
+    text itself is read off the disk at the end."""
+    up, right = "MINUS", "ASTERISK"
+
+    def at(what, cur, line, mark=None):
+        m.settle()
+        got = (m.word("cur"), m.word("curline"), m.word("mark"))
+        want = (cur, line, -1 if mark is None else mark)
+        check(got == want, f"{what}: cursor, line and mark {got}, want {want}")
+
+    m.press("A", lambda: m.word("mark") == 0, ctrl=True)
+    at("^A selects it all", 11, 1, 0)
+    m.shot("select-all")
+    m.press("C", lambda: m.mem("clip", 6)[4:6] == b"\x0b\0", ctrl=True)
+    check(m.mem("clip", 6)[4:6] == b"\x0b\0", "^C: eleven bytes on the clipboard")
+    m.press(right, lambda: m.word("mark") == -1, ctrl=True)
+    at("an arrow lets the selection go", 11, 1)
+    m.press("V", lambda: m.word("cur") == 22, ctrl=True)
+    at("^V puts them in", 22, 2)
+    m.press("B", lambda: m.word("marking") == 1, ctrl=True)
+    m.press(up, lambda: m.word("cur") == 11, ctrl=True)
+    at("^B and up: a selection back to the line above", 11, 1, 22)
+    m.shot("select-line")
+    m.press("X", lambda: m.word("mark") == -1, ctrl=True)
+    at("^X cuts it", 11, 1)
+    check(len(edit_text(m)) == 11, f"...leaving eleven bytes: {len(edit_text(m))}")
+    for k in (22, 33):
+        m.press("V", lambda: m.word("cur") == k, ctrl=True)
+    at("^V twice", 33, 3)
+
+    def fields(first, second=None):
+        for c in first:
+            m.b.key(c)
+            m.b.frames(12)
+        if second:
+            m.b.key("TAB")
+            m.b.frames(30)
+            for c in second:
+                m.b.key(c, shift=True)
+                m.b.frames(12)
+        m.settle()
+
+    m.b.key("F", ctrl=True)
+    m.b.frames(200)
+    m.settle()
+    fields("WORLD", "MOON")
+    m.shot("find")
+    m.b.key("RETURN")
+    m.until(lambda: m.word("mark") == 6, "^F world: found from the top, past the end", limit=3000)
+    at("...in any case, and selected", 11, 1, 6)
+    m.shot("found")
+    m.press("R", lambda: m.word("cur") == 21, ctrl=True)
+    at("^R replaces it and finds the next", 21, 2, 16)
+    m.b.key("F", ctrl=True)
+    m.b.frames(200)
+    m.settle()
+    p = m.shot("find-again")
+    xy = find_text(p, "Replace all")
+    if check(xy is not None, f"the dialog offers Replace all ({p})"):
+        m.click((xy[0] + 40, xy[1] + 4))
+        said = None
+        for _ in range(40):                 # polled: the 6502 redraws first
+            m.b.screenshot(os.path.join(OUT, "poll.png"))
+            said = find_text(os.path.join(OUT, "poll.png"), "Replaced: 2")
+            if said:
+                break
+            m.b.frames(30)
+        m.settle()
+        check(said is not None, f"...and says it replaced 2 ({m.shot('replaced')})")
+        m.b.key("RETURN")
+        m.b.frames(60)
+    at("Replace all: the cursor after the last", 30, 3)
+    m.b.key("L", ctrl=True)
+    m.b.frames(200)
+    m.settle()
+    fields("2")
+    m.b.key("RETURN")
+    m.until(lambda: m.word("curline") == 1, "^L 2 goes to line 2", limit=3000)
+    at("...and its start", 6, 1)
+    # a drag across two rows, from the cursor's cell to the row below
+    wx, wy = m.word("wx"), m.word("wy")
+    m.move((wx + 4 + 8 + 3, wy + 3))
+    m.b.joy(1, "centre", True)
+    m.until(lambda: m.word("cur") == 1, "the button down: the cursor there", limit=1500)
+    m.b.frames(40)                          # and EDIT is following the pointer
+    m.move((wx + 4 + 16 + 3, wy + 8 + 3))
+    m.until(lambda: m.word("cur") == 8, "...and dragged to the row below", limit=1500)
+    m.b.joy(1, "centre", False)
+    at("a drag selects", 8, 1, 1)
+    m.shot("dragged")
+    m.press("ESC", lambda: m.word("mark") == -1)
+    at("Esc lets it go, and EDIT stays", 8, 1)
 
 
 def gemarc(work):

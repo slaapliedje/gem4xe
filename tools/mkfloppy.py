@@ -177,7 +177,6 @@ G6502 = [("build/a6auto.xex", "GEM.COM"),
          ("build/clock.rsc", "CLOCK.RSC"),
          ("build/mines6.g6a", "MINES.G6A"),
          ("build/mines.rsc", "MINES.RSC"),
-         ("build/g4bench6.g6a", "G4BENCH.G6A"),
          ("build/diskutil6.g6a", "DISKUTIL.G6A"),
          ("build/diskutil.rsc", "DISKUTIL.RSC"),
          ("build/dup6.g6a", "DUP.G6A"),
@@ -196,7 +195,8 @@ def build_6502(out, root=None):
 # resource beside it, where rsrc_load finds it (test-d6 runs CPANEL.G6A
 # from D2: that way).
 G6502_APPS = [("build/gemarc6.g6a", "GEMARC.G6A"),
-              ("build/gemarc.rsc", "GEMARC.RSC")]
+              ("build/gemarc.rsc", "GEMARC.RSC"),
+              ("build/g4bench6.g6a", "G4BENCH.G6A")]
 
 
 def build_6502_apps(out, root=None):

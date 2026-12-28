@@ -36,13 +36,40 @@ which line ends the file has.
 | Backspace / Delete (Control and Backspace) | delete before / at the cursor; at a line's end they join two lines |
 | Return | splits the line, with the file's own line end |
 | Tab | inserts a tab: $7F in an Atari file, $09 in any other |
-| ^S | saves |
-| ^O | opens another file |
-| Esc, ^Q, or the closer | ends EDIT, asking Save / Discard / Cancel if the text has changed |
+| ^N, ^O, ^S | a new, untitled text; opens another file; saves (an untitled one asks for a name) |
+| ^B | starts a selection the arrows stretch; again, lets it go |
+| ^A | selects the whole text |
+| ^X, ^C, ^V | cut, copy, paste |
+| ^F | Find and replace: what to look for, what to put in its place, any case or not |
+| ^G | finds the next one |
+| ^R | replaces the one that is selected and finds the next |
+| ^L | goes to a line by its number |
+| Esc | lets a selection go; with none, ends EDIT |
+| ^Q, or the closer | ends EDIT, asking Save / Discard / Cancel if the text has changed |
 
-A click puts the cursor where it lands.  The menu bar has Desk, for the
-accessories, and File.  The keys are a GEM program's, not vi's: someone
+A click puts the cursor where it lands, a drag selects, and Shift and a
+click stretches the selection to there.  The menu bar has Desk, for the
+accessories, and File, Edit and Search, with all of the above and Save
+as.  The keys are a GEM program's, not vi's: someone
 who opened a file from the desktop expects to type.
+
+## Selecting, copying, finding
+
+**Typing, Return, Tab or a paste takes the place of what is selected**;
+Backspace and Delete take it out.
+
+**The clipboard is EDIT's own** and lasts until EDIT ends, so text goes
+from one file to another by copying it and opening the other with ^O.
+Lines take the line ends of the file they are pasted into: copied from an
+ST file into an Atari one, they end in $9B.  Tabs and characters are not
+translated.  It is not GEM's clipboard, the SCRAP files other programs
+share: nothing sets a scrap directory yet, and the 6502 system has no
+scrap manager.
+
+**Find starts at the cursor and goes on from the top** when it reaches the
+end.  With "Any case" on, an Atari file's inverse video matches too.
+**Replace all** does the whole text, whatever the cursor's place, and says
+how many.  Neither looks for a line end.  There is no undo.
 
 ## What it keeps
 
@@ -92,8 +119,8 @@ refused with an alert, never opened cut short, so a save can never
 truncate one.  (Show itself still shows only the first 16 KB of a
 file.)
 
-Not in this version: find and replace, undo, blocks and the clipboard,
-more than one file, a vi mode.
+Not in this version: undo, more than one file at once, GEM's clipboard,
+a vi mode.
 
 ## Saving
 
@@ -111,7 +138,10 @@ text is in `EDIT.TMP`.
   the cursor's moves and the line count, kept right by counting line
   ends only in the few bytes around each change.  Portable C; nothing in
   it touches a file.
-- `src/apps/edit.c` is the GEM program around it, built
+- `src/apps/edops.c` is the commands: the file, the selection and the
+  clipboard -- a second buffer of edbuf.c's, in a block just big enough --
+  find and replace, go to line.  On the 6502 it is in a bank of its own.
+- `src/apps/edit.c` is the GEM program around them, built
   `--data-model=large`: the text and the glyphs come from `Malloc`, the
   resource goes far, and what must be in bank $00 -- the file selector's
   buffers and the MFDBs `vrt_cpyfm` is handed -- is on the stack.
@@ -128,11 +158,11 @@ text is in `EDIT.TMP`.
 `make test-edit` runs both halves.
 
 - **On the host** (`tests/host/test_edit.py`, through
-  `tests/host/ed_host.c`): 19 cases written by hand from the rules above
+  `tests/host/ed_host.c`): 28 cases written by hand from the rules above
   -- every kind of line end, CR LF stepped over whole, a lone CR in a CR
   LF file, a $9B in an ST file, graphics and inverse video kept, up and
   down through tabs; files of every kind loaded and written with no key
-  pressed, byte for byte; a full buffer and an oversized file; and 239
+  pressed, byte for byte; a full buffer and an oversized file; and 236
   runs of random keys on awkward files against a model in Python
   written from the same rules, text, cursor and line count compared
   after each.  Breaking the CR LF rule failed it 73 ways, and masking
@@ -146,5 +176,12 @@ text is in `EDIT.TMP`.
   file is refused.  Each file is read back off the disk image and
   compared byte for byte, and no `EDIT.TMP` may be left.  EDIT built
   without its glyphs failed the screen check.
+  From the Atari file, two lines are selected and copied, the ST file
+  opened with ^O and the lines pasted into it as CR LF ones, and a word
+  found and replaced.
+- **On the emulated 6502** (`tests/emu/apps6.py edit`): the selection,
+  the clipboard, find, Replace all, go to line, a drag, New and saving an
+  untitled text, each by the cursor and the mark EDIT then holds, and the
+  files read back off the disk.
 - `make test-m41` adds the other side: on a disk with no `EDIT.PRG`,
   Return in the viewer leaves it as it was.

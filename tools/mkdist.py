@@ -144,14 +144,14 @@ DISKS = [
      "on: G4DOS boots, loads GEM and the desktop comes up, on a VBXE's "
      "640 x 240 if there is one and ANTIC's screen if not.  It carries "
      "the desktop, the Control Panel with General and Color, FUJINET, "
-     "the Calculator, the Clock, Mines, G4BENCH, DISKUTIL, DUP and EDIT; "
-     "GemARC is on the 6502 applications floppy beside it, and the "
+     "the Calculator, the Clock, Mines, DISKUTIL, DUP and EDIT; "
+     "GemARC and G4BENCH are on the 6502 applications floppy beside it, and the "
      "desk accessories are 65C816 programs so far.  The other files here are for "
      "the 65C816 -- this one is the 6502's."),
     ("gem6502-apps.atr", "disks/gem6502-apps.atr", "sdfs",
      "**The 6502 applications floppy**: the 6502 programs with no room "
      "left beside the system on the 6502 floppy -- GemARC, the ARC "
-     "archiver, so far -- each with its resource.  Not a boot disk: put "
+     "archiver, and the benchmark G4BENCH -- each with its resource.  Not a boot disk: put "
      "it in D2: (or any drive) beside the 6502 floppy and run the "
      "program from its window."),
     ("gem4xe-6502.car", "gem4xe-6502.car", "car6",
@@ -270,7 +270,8 @@ WHAT_IT_IS = {
                 "a README: Show a document from the desktop and press "
                 "Return.  Atari files keep their $9B line ends and are "
                 "drawn in the Atari's own characters; ST and PC files "
-                "keep theirs.  Up to 32 KB",
+                "keep theirs.  Cut, copy and paste, find and "
+                "replace, go to line.  Up to 32 KB",
     "EDIT.RSC": "its menus, alerts and words",
     "DISKUTIL.PRG": "formats a floppy -- single, enhanced, double or "
                     "double-sided density, as a G4DOS and SpartaDOS X disk "
