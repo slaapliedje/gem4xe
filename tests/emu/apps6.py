@@ -413,6 +413,7 @@ def edit(work):
         m.press("N", lambda: m.byte("path") == 0, ctrl=True)
         check(edit_text(m) == b"" and m.byte("path") == 0, "^N: an empty, untitled text")
         typed("X", shift=True)
+        burst(m)
         m.b.key("S", ctrl=True)
         m.b.frames(200)
         m.settle()
@@ -432,13 +433,47 @@ def edit(work):
         f.write(m.written(0))
     fs = atr.open_fs(atr.ATRImage.load(os.path.join(work, "after.atr")))
     names = {n.filename.upper() for n in fs.entries("")}
-    for name, want in (("NEW.TXT", EDIT_WANT), ("TWO.TXT", b"X")):
+    for name, want in (("NEW.TXT", EDIT_WANT), ("TWO.TXT", BURST_WANT)):
         got = fs.read(name) if name in names else None
         check(got == want, f"{name} on the disk: {got!r}, wanted {want!r}")
 
 
 # HELLO / WORLD, put through edit_commands
 EDIT_WANT = b"HELLO\x9bMOONHELLO\x9bMOONHELLO\x9bMOON"
+
+
+# X, then burst()'s keys
+BURST = "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN"
+BURST_WANT = b"X" + BURST.lower().encode()[:-5] + b"q" + BURST.lower().encode()[-5:]
+
+
+def burst(m):
+    """Typing at ten keys a second, faster than EDIT can draw: every key
+    kept (a MiSTer lost two in three, 2026-12-30), and the row, which is
+    drawn from the column that changed, the same as drawn whole."""
+    b, c0 = m.b, m.word("cur")
+    for k in BURST:
+        b.key_tap(k, hold=3, gap=3)
+    m.settle()
+    check(m.word("cur") - c0 == len(BURST),
+          f"typed at ten keys a second: {m.word('cur') - c0} of {len(BURST)} kept")
+    for want in range(4, -1, -1):           # five to the left, one put in
+        m.press("PLUS", lambda: m.word("cur") == c0 + len(BURST) - 5 + want, ctrl=True)
+    m.press("Q", lambda: m.word("cur") == c0 + len(BURST) - 4)
+    b.key_tap("Z", hold=3, gap=3)
+    b.key_tap("BACKSPACE", hold=3, gap=3)
+    b.frames(120)
+    m.settle()
+    part = open(m.shot("burst"), "rb").read()
+    n = m.word("cur")
+    m.press("B", lambda: m.word("marking") == 1, ctrl=True)
+    m.press("PLUS", lambda: m.word("cur") == n - 1, ctrl=True)
+    m.press("ASTERISK", lambda: m.word("cur") == n, ctrl=True)
+    m.press("ESC", lambda: m.word("marking") == 0)      # a selection let go: all drawn
+    m.settle()
+    whole = open(m.shot("burst-whole"), "rb").read()
+    check(m.word("cur") == n and part == whole,
+          "...and the row drawn from the changed column is the row drawn whole")
 
 
 def edit_text(m):

@@ -54,6 +54,20 @@ uint16_t mark = ED_NONE;            /* the selection's other end */
 WORD marking;                       /* ^B: the arrows stretch it */
 WORD typing;                        /* the last key was typed, too */
 static uint16_t drawn = ED_NONE;    /* the mark the window shows */
+
+/* WHAT IS STILL TO DRAW.  A key that stays on its row is put in the text
+ * at once and drawn when no other is waiting: on a 6502 a row and the
+ * information line take half a second, and a typist's next keys came
+ * meanwhile, filled the AES's queue of eight and were lost (seen on a
+ * MiSTer, 2026-12-30).  The row goes first, from the leftmost column
+ * touched; the information line when there is still nothing to do. */
+#define LATE_INFO 1
+#define LATE_ROW  2
+#define LATE_MOST 8                 /* keys at most before a row is drawn */
+static WORD late, late_n, late_row;
+static uint16_t late_col;           /* text columns, not the window's */
+static uint16_t col_was;            /* the cursor's, or 0: not known */
+static uint16_t from_col;           /* draw_row's first, 0 for all of it */
 uint16_t goal;               /* the column up and
                                      * down aim for */
 uint16_t curline;                   /* the cursor's line, from 0 */
@@ -314,7 +328,12 @@ static void draw_row(WORD r, uint16_t p)
     uint16_t col = 0, n = 0, len = ed_len(&ed), w, c, shown, sa, sz;
 
     sel_span(&sa, &sz);
-    bar(wx, y, ww, 0);
+    if (from_col > left) {
+        w = (uint16_t)(MARGIN + (from_col - left) * wchar);
+        bar((WORD)(wx + w), y, (WORD)(ww - w), 0);
+    } else {
+        bar(wx, y, ww, 0);
+    }
     if (p == 0xFFFF)
         return;
     for (;;) {
@@ -339,7 +358,7 @@ static void draw_row(WORD r, uint16_t p)
         if (here)
             cinv = !cinv;
         while (w--) {
-            if (col >= left && col < (uint16_t)(left + cols)) {
+            if (col >= left && col >= from_col && col < (uint16_t)(left + cols)) {
                 shown = (uint16_t)(col - left);
                 if (atari && graphic(c) && glyphs) {
                     flush(at, n, inv, y);
@@ -444,6 +463,7 @@ static void redraw(WORD x, WORD y, WORD w, WORD h)
 
 void redraw_all(void)
 {
+    col_was = 0;                        /* a command may have moved the cursor */
     redraw(wx, wy, ww, whh);
 }
 
@@ -575,10 +595,12 @@ static void view_from(long n)
  * is the cursor's row before, `lines` the text's line count.  A selection
  * begun or let go redraws the window; one stretched, the rows between
  * where its end was and where it is. */
-void touched(WORD row, uint16_t lines)
+static void touched_rows(WORD row, uint16_t lines)
 {
     WORD now, was, t;
 
+    late = 0;                           /* what waited is among these rows */
+    col_was = 0;
     if (mark == cur && !marking)
         mark = ED_NONE;
     was = drawn != mark && !(drawn == ED_NONE && mark == cur);
@@ -609,7 +631,38 @@ void touched(WORD row, uint16_t lines)
         if (now >= 0 && now != row)
             redraw_rows(now, (WORD)(now + 1), wx, wy, ww, whh);
     }
+}
+
+void touched(WORD row, uint16_t lines)
+{
+    touched_rows(row, lines);
     set_info();
+}
+
+/* The next of what is still to draw. */
+static void late_step(void)
+{
+    if (late == LATE_ROW) {
+        late = LATE_INFO;
+        if (follow()) {
+            set_slider();
+            redraw_all();
+        } else {
+            from_col = late_col;
+            redraw_rows(late_row, (WORD)(late_row + 1), wx, wy, ww, whh);
+            from_col = 0;
+        }
+    } else if (late) {
+        late = 0;
+        set_info();
+    }
+}
+
+/* All of it, before anything but a key that types. */
+static void late_all(void)
+{
+    while (late)
+        late_step();
 }
 
 /* A character typed; what is selected gives way to it. */
@@ -656,6 +709,8 @@ static WORD do_key(WORD ks, WORD kr)
     WORD keep = FALSE, was = ed.dirty;
     uint16_t lines = ed.lines, c = (uint16_t)(kr & 0xFF), k;
 
+    if ((UWORD)kr == KEY_ESC || ((ks & K_CTRL) && c >= 1 && c <= 26))
+        late_all();                     /* a command, not typing */
     /* A selection stays while ^B is stretching it; otherwise a move lets
      * it go. */
     switch ((UWORD)kr) {
@@ -761,7 +816,25 @@ static WORD do_key(WORD ks, WORD kr)
         goal = ed_col(&ed, ed_bol(&ed, cur), cur);
     if (ed.dirty != was)
         set_title();
+    if (!keep && row >= 0 && lines == ed.lines && mark == ED_NONE
+        && drawn == ED_NONE && cur_row() == row) {
+        k = goal < col_was ? goal : col_was;
+        if (late != LATE_ROW) {
+            late = LATE_ROW;
+            late_row = row;
+            late_n = 0;
+            late_col = k;
+        } else if (k < late_col) {
+            late_col = k;
+        }
+        col_was = goal;
+        if (++late_n >= LATE_MOST)
+            late_step();
+        return FALSE;
+    }
     touched(row, lines);
+    if (!keep)
+        col_was = goal;
     return FALSE;
 }
 
@@ -963,8 +1036,13 @@ int main(void)
     }
 
     while (!done) {
-        ev = evnt_multi_moblk(MU_MESAG | MU_KEYBD | MU_BUTTON, 1, 1, 1, 0, 0,
+        ev = evnt_multi_moblk((WORD)(MU_MESAG | MU_KEYBD | MU_BUTTON | (late ? MU_TIMER : 0)),
+                              1, 1, 1, 0, 0,
                               msgb, 0, 0, &mx, &my, &mb, &ks, &kr, &br);
+        if (ev & (MU_MESAG | MU_BUTTON))
+            late_all();
+        else if (!(ev & MU_KEYBD))
+            late_step();
         if (ev & MU_MESAG) {
             switch (msgb[0]) {
             case MN_SELECTED:

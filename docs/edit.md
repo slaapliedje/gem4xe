@@ -72,6 +72,14 @@ end.  With "Any case" on, an Atari file's inverse video matches too.
 **Replace all** does the whole text, whatever the cursor's place, and says
 how many.  Neither looks for a line end.
 
+## Drawing behind the keys
+
+A key that stays on its line goes into the text at once, and the line is
+drawn when no other key is waiting, from the column that changed; the
+information line follows when typing pauses.  Drawing it all for every
+key took a stock 6502 0.6 seconds, and letters were lost at any normal
+typing speed; now ten keys a second all arrive.
+
 ## Undo
 
 **^Z takes back one step, and as many steps as there is room for**; ^Y
