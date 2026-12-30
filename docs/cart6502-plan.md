@@ -168,4 +168,15 @@ checksum file too; the archives carry `disks/gem6502.atr` and
 ROM disk (mkcar.read_car6; tests/host/test_dist.py unpacks it a second
 way).  "AtariMax 1 Mbit" was wrong everywhere: type 42 is 8 Mbit, 1 MB.
 
+**Real timing (2026-12-30, a MiSTer's Atari800 core).**  The cartridge
+as built above never reached the desktop there: "SYSTEM FILE DAMAGED", at
+a different place each time, in 3 boots of 3.  E:'s display list was at
+$BC20, inside the window the cartridge is switched into for each byte, so
+ANTIC now and then fetched its list from the cartridge and followed it
+anywhere, $D5xx included, where any access switches the bank under the
+copy.  cd6_go now runs a copy of the list from the printer's buffer
+($03C0); 3 boots of 3 reach the desktop.  The characters stay at $BC40: a
+wrong one is a flicker, not an address.  Altirra does not show the damage,
+so test-cart6 checks where the list is while the cartridge is read.
+
 Next: step 5, saving to the cartridge's flash.

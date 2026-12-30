@@ -48,7 +48,11 @@
 DOSVEC:       .equ    0x000a
 DOSINI:       .equ    0x000c
 BOOTQ:        .equ    0x0009          ; bit 0: a disk booted (RESET -> DOSINI)
+RTCLOK:       .equ    0x0014          ; the VBI's count, its low byte
+CRITIC:       .equ    0x0042          ; the VBI leaves the shadows alone
 RAMTOP:       .equ    0x006a
+SDLSTL:       .equ    0x0230
+PRNBUF:       .equ    0x03c0          ; the OS's printer buffer, 40 bytes
 BASICF:       .equ    0x03f8
 GINTLK:       .equ    0x03fa          ; TRIG3 as the OS last saw it
 TRIG3:        .equ    0xd013
@@ -251,6 +255,39 @@ cd6_go:       sta     CCTL_OFF        ; the cartridge off: RAM at $A000
               lda     #0
               sta     ICAX2,x
               jsr     CIOV
+;;; ITS DISPLAY LIST NOT THERE.  E: puts it at $BC20, inside the window the
+;;; cartridge is switched into for every byte read: an ANTIC fetch in that
+;;; instant is the cartridge's bytes, and a display list read from those
+;;; goes anywhere -- $D5xx too, where any access switches the cartridge's
+;;; bank under cd6_sio's loop.  The core on a MiSTer read damaged sectors
+;;; within seconds (2026-12-30); an AtariMax switches on reads as well.
+;;; So a copy runs from the printer's buffer, 40 bytes nothing here uses.
+;;; The characters may stay: a wrong one is a flicker, not an address.
+              lda     SDLSTL
+              sta     0xd4            ; FR0, as in the bootstrap
+              lda     SDLSTL+1
+              sta     0xd5
+              ldy     #31             ; 32 bytes: 3 blanks, LMS, 23, JVB
+2$:           lda     (0xd4),y
+              sta     PRNBUF,y
+              dey
+              bpl     2$
+              ldx     #.byte0 PRNBUF
+              ldy     #.byte1 PRNBUF
+              stx     PRNBUF+30       ; JVB, to itself
+              sty     PRNBUF+31
+              lda     #1              ; no half of an address for the VBI
+              sta     CRITIC
+              stx     SDLSTL
+              sty     SDLSTL+1
+              lda     #0
+              sta     CRITIC
+              lda     RTCLOK          ; and ANTIC on it before a sector is
+3$:           cmp     RTCLOK          ; read: two VBIs, one to give ANTIC
+              beq     3$              ; the address and a whole frame
+              lda     RTCLOK
+4$:           cmp     RTCLOK
+              beq     4$
               lda     #4
               sta     CARTSTEP
               jsr     G4DOS           ; DOSINI: fd_install, DOSVEC its loader

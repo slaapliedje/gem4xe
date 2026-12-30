@@ -94,10 +94,30 @@ def main(argv):
                     b.frames(1)
                 return bytes(b.memdump(*SHARED))
             try:
-                for i in range(300):
-                    b.frames(100)
+                # THE DISPLAY LIST NEVER WHERE THE CARTRIDGE GOES, while it is
+                # read: ANTIC would fetch the cartridge's bytes and wander to
+                # $D5xx, which switches the bank under the copy.  Altirra
+                # does not show the damage (a MiSTer did, 2026-12-30), so
+                # the place is checked.  E:'s own list is there for a frame
+                # or two at the start, before cd6_go moves it: two samples
+                # running are not that.
+                inside = seen = longest = 0
+                for i in range(900):
+                    b.frames(10)
+                    if b.peek(0x0400) == ord("C") and b.peek(0x0602) == 4:
+                        seen += 1
+                        inside = inside + 1 if 0xA000 <= w16(0x0230) < 0xC000 else 0
+                        longest = max(longest, inside)
                     if b.peek(STATUS + 12) == ord("R") or b.peek(STATUS + 4):
                         break
+                check(seen > 5 and longest < 2,
+                      f"{what}: the display list outside $A000-$BFFF while the cartridge is "
+                      f"read ({seen} looks, {longest} running inside)")
+                i = i // 10
+                for i in range(i, 300):
+                    if b.peek(STATUS + 12) == ord("R") or b.peek(STATUS + 4):
+                        break
+                    b.frames(100)
                 b.frames(3000)
                 stuck, slot = b.peek(STATUS + 4), b.peek(STATUS + 12)
                 nb = b.peek(sym("p6_nbanks"))
