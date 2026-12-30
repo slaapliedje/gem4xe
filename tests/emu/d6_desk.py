@@ -427,9 +427,14 @@ def main(argv):
         check(cw16("cp_dones") == 1, f"General's OK ended it "
                                      f"(cp_dones {cw16('cp_dones')})")
         b.frames(1000)
-        click(PANEL_CLOSE, 1, 0)
-        for _ in range(150):
-            b.frames(100)
+        # the closer, pressed again if it went unseen, as OK is above: a
+        # press of four frames under the panel's clock tick is lost
+        for _ in range(3):
+            click(PANEL_CLOSE, 1, 0)
+            for _ in range(50):
+                b.frames(100)
+                if b.peek(STATUS + 0x3E) == starts3 + 2:
+                    break
             if b.peek(STATUS + 0x3E) == starts3 + 2:
                 break
         for _ in range(100):
@@ -471,7 +476,14 @@ def main(argv):
         b.frames(4000)                      # its window up
         for i, c in enumerate(b"D2:NOSUCH.G6A\0"):
             b.poke(sym("g6_run") + i, c)
-        click(PANEL_CLOSE, 1, 0)
+        for _ in range(3):                  # seen: the next start is counted
+            click(PANEL_CLOSE, 1, 0)
+            for _ in range(30):
+                b.frames(100)
+                if b.peek(STATUS + 0x3E) > starts4 + 1:
+                    break
+            if b.peek(STATUS + 0x3E) > starts4 + 1:
+                break
         for _ in range(100):
             b.frames(100)
             if b.peek(STATUS + 0x3E) >= starts4 + 3 and b.peek(STATUS + 12) == ord("R"):
