@@ -688,7 +688,7 @@ static void win_bldview(WNODE *pw, const GRECT *r)
     WORD iwspc = (WORD)(G.g_iwext + G.g_iwint);
     WORD ihspc = (WORD)(G.g_ihext + G.g_ihint);
     FPTR(FNODE) pf;
-    WORD wfit, hfit, i, n, row, col, obid, which;
+    WORD wfit, hfit, i, n, row, col, obid, which, pool;
 
     obj_wfree(pw->w_root, r->g_x, r->g_y, r->g_w, r->g_h);
 
@@ -721,6 +721,18 @@ static void win_bldview(WNODE *pw, const GRECT *r)
         pw->w_vnrow = 1;
     pw->w_pncol = wfit;
     pw->w_pnrow = hfit < pw->w_vnrow ? hfit : pw->w_vnrow;
+    /* ...AND NO MORE ROWS THAN THERE ARE ITEMS LEFT FOR.  The pool is
+     * shared by the desk and every window; a window that counted rows it
+     * had no items to show had a full slider and entries nothing could
+     * reach.  One row at least, so that there is always a scroll. */
+    pool = 0;
+    for (i = G.g_screenfree; i >= WOBS_START; i = G.g_screen[i].ob_next)
+        pool++;
+    pool /= wfit < pw->w_vncol ? wfit : pw->w_vncol;
+    if (pool < 1)
+        pool = 1;
+    if (pw->w_pnrow > pool)
+        pw->w_pnrow = pool;
     /* a window that grew shows earlier rows and columns rather than blank */
     n = wfit < pw->w_vncol ? wfit : pw->w_vncol;
     while (pw->w_vncol - pw->w_cvcol < n)
@@ -731,6 +743,8 @@ static void win_bldview(WNODE *pw, const GRECT *r)
     hfit = (WORD)(pw->w_vnrow - pw->w_cvrow);
     if (hfit > pw->w_pnrow + 1)
         hfit = (WORD)(pw->w_pnrow + 1);         /* a row may show in part */
+    if (hfit > pool)
+        hfit = pool;
     for (row = 0; row < hfit; row++) {
         for (col = 0; col < pw->w_pncol; col++) {
             WORD vcol = (WORD)(pw->w_cvcol + col);

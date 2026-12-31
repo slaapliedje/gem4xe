@@ -11,7 +11,8 @@ no bridge.
 Booted three ways -- ANTIC and VBXE at 1088K, and a 64K XL with a 4 MB
 Axlon, a 600XL with a SUBCart -- each must reach the desktop's first
 turn, its process holding the input, the arrow up, the screen A6 chose
-the machine's, and D1:'s window open on a double click.
+the machine's, and D1:'s window open on a double click; on the VBXE,
+that window over the whole screen shows every file of the disk.
 
 G4DOS's loader prints a dot per segment, and A6's loader keeps its bank
 table in the OS's screen memory ($BF4B-, the HiRam it owns once loaded):
@@ -27,6 +28,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from a8test.launcher import launch          # noqa: E402
+import atr                                  # noqa: E402
 
 DISK = os.path.abspath(os.path.join(ROOT, "build", "gem6502.atr"))
 MAP = os.path.abspath(os.path.join(ROOT, "build", "a6.map"))
@@ -35,6 +37,7 @@ SHARED = (0xD800, 0x2600)           # a program's RAM under the ROM
 ARROW_DATA1 = 0x4000                # tools/gemdata.py: ARROW's second row
 NBANKS = 8                          # the desktop's (tests/emu/d6_desk.py)
 D1_ICON = {"antic": (34, 28), "vbxe": (48, 30)}    # DISK D1:, as in test-d6
+D1_FULL = (314, 52)                 # its window's full box there
 RUNS = [("1088K", "antic", None), ("1088K", "vbxe", None), ("64K", "antic", "4096K")]
 
 
@@ -48,6 +51,8 @@ def main(argv):
         return int(re.search(rf"^{n} in section 'zdata'  placed at address "
                              rf"([0-9a-f]+)-", text, re.M).group(1), 16)
     fails = []
+    files = [e.filename.upper() for e in atr.Sdfs(atr.ATRImage.load(DISK)).entries("")
+             if not e.is_dir]
 
     def check(cond, msg):
         print(f"  {'ok' if cond else 'FAIL'}: {msg}")
@@ -116,6 +121,25 @@ def main(argv):
                 b.frames(4)
             b.frames(5000)
             check(b" D1:\\*.* " in shared(), f"{what}: D1:'s window opened")
+            if scr == "vbxe":
+                # ...and over the whole screen it shows every file of the
+                # disk: the labels are the items' own (desk.h SCREENINFO)
+                poke16(ptr, D1_FULL[0])
+                poke16(ptr + 2, D1_FULL[1])
+                b.frames(20)
+                for v in (1, 0):
+                    poke16(ptr + 4, v)
+                    b.frames(4)
+                for _ in range(100):
+                    b.frames(100)
+                    ram = shared()
+                    missing = [n for n in files if n.encode() + b"\0" not in ram]
+                    if not missing:
+                        break
+                b.frames(1000)
+                b.screenshot(os.path.join(ROOT, "build", "g6-full.png"))
+                check(not missing, f"{what}: its window full shows all {len(files)} "
+                                   f"files{', less ' + ' '.join(missing) if missing else ''}")
         finally:
             emu.stop()
     print(f"gem4xe-g6: {'PASS' if not fails else 'FAIL'} -- the 6502 floppy on three "

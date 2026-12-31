@@ -28,7 +28,10 @@
 #define DROOT       1                   /* the desk: ROOT's first child */
 #define NUM_WNODES  4                   /* window objects, DROOT+1 on */
 #define WOBS_START  (DROOT + 1 + NUM_WNODES)
-#define NUM_ITEMS   16                  /* icons, on the desk and in windows */
+/* Icons, on the desk and in windows: one pool.  A window over the whole
+ * 640-wide screen shows about thirty and the desk holds ten at most; what
+ * several big windows want beyond that they scroll to (win_bldview). */
+#define NUM_ITEMS   48
 #define NUM_SOBS    (WOBS_START + NUM_ITEMS)
 
 #define MAX_DRIVES  8                   /* D1: to D8: */

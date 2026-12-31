@@ -103,7 +103,7 @@ E_OK = 0
 # -- desk.h ----------------------------------------------------------------
 DESKWH, DROOT, NUM_WNODES = 0, 1, 4
 WOBS_START = DROOT + 1 + NUM_WNODES
-NUM_ITEMS = 16
+NUM_ITEMS = 48
 NUM_SOBS = WOBS_START + NUM_ITEMS
 MAX_DRIVES = 8
 MAX_ICONTEXT_WIDTH = 12
@@ -1096,12 +1096,17 @@ class Desktop:
         pw.vncol = max(pw.vncol, 1)
         pw.vnrow = max(pw.vnrow, 1)
         pw.pncol = wfit
-        pw.pnrow = min(hfit, pw.vnrow)
+        # no more rows than there are items left for (deskwin.c)
+        pool, i = 0, self.screenfree
+        while i >= WOBS_START:
+            pool, i = pool + 1, self.screen[i].ob_next
+        pool = max(pool // min(wfit, pw.vncol), 1)
+        pw.pnrow = min(hfit, pw.vnrow, pool)
         while pw.vncol - pw.cvcol < min(wfit, pw.vncol):
             pw.cvcol -= 1
         while pw.vnrow - pw.cvrow < pw.pnrow:
             pw.cvrow -= 1
-        hfit = min(pw.vnrow - pw.cvrow, pw.pnrow + 1)     # a row may show in part
+        hfit = min(pw.vnrow - pw.cvrow, pw.pnrow + 1, pool)  # a row may show in part
         row = 0
         while row < hfit:
             for col in range(pw.pncol):
